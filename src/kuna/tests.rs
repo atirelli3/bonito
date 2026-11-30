@@ -1238,3 +1238,52 @@ fn an_unpack_never_writes_over_what_is_there_nor_through_a_link() {
         assert!(!victim.exists(), "nothing was written through the link");
     }
 }
+
+fn fid_binary() -> PathBuf {
+    fixture("fid_audit_x86_64")
+}
+
+fn fid_db() -> PathBuf {
+    fixture("fid_audit_x86_64.fid")
+}
+
+#[test]
+fn fid_names_the_two_stripped_functions_of_the_audit_fixture() {
+    let kuna = real_kuna();
+    for (address, name) in [(0x401000, "audit_mix"), (0x401020, "audit_fold")] {
+        let reply = kuna
+            .fid(&fid_binary(), &fid_db(), address)
+            .expect("queries");
+        assert_eq!(reply.notes, None);
+        assert_eq!(reply.data.status, "single_candidate", "{name}");
+        assert_eq!(reply.data.candidates[0].name, name);
+    }
+}
+
+#[test]
+fn fid_says_no_match_for_a_function_the_database_does_not_know() {
+    let reply = real_kuna()
+        .fid(&fixture("hello.elf"), &fid_db(), 0x201140)
+        .expect("queries");
+    assert_eq!(reply.data.status, "no_match");
+    assert!(reply.data.candidates.is_empty());
+}
+
+#[test]
+fn fid_with_a_database_that_is_not_there_is_refused_before_kuna_runs() {
+    let missing = fixture("nope.fid");
+    let result = real_kuna().fid(&fid_binary(), &missing, 0x401000);
+    let Err(Error::Refused(why)) = result else {
+        panic!("expected a refusal before kuna runs: {result:?}");
+    };
+    assert!(why.contains("cannot read"), "{why}");
+}
+
+#[test]
+fn fid_refuses_a_database_path_that_is_relative_or_a_network_location() {
+    for db in ["audit.fid", "//server/share/a.fid", r"\\server\share\a.fid"] {
+        let result = real_kuna().fid(&fid_binary(), Path::new(db), 0x401000);
+        // A path that starts with // is absolute on Unix: it must still be refused.
+        assert!(matches!(result, Err(Error::Refused(_))), "{db}: {result:?}");
+    }
+}

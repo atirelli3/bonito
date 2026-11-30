@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use std::{env, fmt, fs, io, thread};
 
 mod export;
+mod fid;
 mod graph;
 mod json;
 mod reference;

@@ -1,0 +1,26 @@
+{
+  "address": "0x401000",
+  "binary": "/samples/stripped",
+  "candidates": [
+    {
+      "code_unit_size": 8,
+      "code_unit_size_matches": true,
+      "name": "audit_mix",
+      "specific_hash": "0xefefd3f6b0d957e3",
+      "specific_hash_matches": true
+    }
+  ],
+  "code_unit_size": 8,
+  "database": "/dbs/audit.fid",
+  "database_format": "kuna_fid",
+  "entry_source": "discovered",
+  "full_hash": "0x8b08ce068647e9de",
+  "identity_verified": false,
+  "instruction_boundary": "instruction_start",
+  "language": "x86:LE:64:default",
+  "match_basis": "full_hash",
+  "requested_address": "0x401000",
+  "specific_hash": "0xefefd3f6b0d957e3",
+  "specific_hash_evidence": "matching_candidate",
+  "status": "single_candidate"
+}

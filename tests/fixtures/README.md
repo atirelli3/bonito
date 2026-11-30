@@ -11,3 +11,8 @@
   `libcallee`) with its sub-cache and `.symbols` file. Both are only ever handed to kuna as data, never run.
   sha256: `upx_packed_x86_64` `907b4dc30be0c0e53fda3ad1905ef3d804735a472f1c9484d3cfb5d3180e26c1`,
   `dyld_shared_cache_arm64e` `a39dfe7206bb1e0383c80af0ee195f209fe7468c090a6a1c1538470152de91a8`.
+- `fid_audit_x86_64` (+ `.c`, `.fid`, `fid_audit.provenance`): copied unmodified from the same kuna directory (Apache-2.0,
+  kuna's own two-function C source). `fid_audit_x86_64` is that source linked and stripped (`sub_401000` is
+  `audit_mix`, `sub_401020` is `audit_fold`); the `.fid` is the database `kuna fid build` made from its object file.
+  sha256: `fid_audit_x86_64` `f19f07b9bd55dfd78875cfaf1e50b4e12ead93dd1e4111b04d9e2cbabc6da702`, `fid_audit_x86_64.fid`
+  `8961b786d12b5c0220e17572d34eaf4d6caf004b12e17ee1460f2f6aba58ef17`.
