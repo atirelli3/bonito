@@ -67,7 +67,7 @@ impl Kuna {
             output.as_os_str().to_owned(),
             OsString::from("--json"),
         ]);
-        let mut reply = match self.exec::<Unpacked>(args) {
+        let reply = match self.exec::<Unpacked>(args) {
             Ok(reply) => reply,
             Err(error) => {
                 // ponytail: a stopped kuna can leave half a file; the path was free, so it is ours to remove.
@@ -83,23 +83,9 @@ impl Kuna {
                     .to_string(),
             ));
         }
-        match fs::metadata(output) {
-            Ok(meta) if meta.len() == reply.data.unpacked_size => {}
-            found => {
-                let said = reply.data.unpacked_size;
-                let why = match found {
-                    Ok(meta) => format!(
-                        "the unpacked file is {} bytes, kuna said {said}",
-                        meta.len()
-                    ),
-                    Err(error) => format!("the unpacked file cannot be read: {error}"),
-                };
-                reply.notes = Some(
-                    reply
-                        .notes
-                        .map_or(why.clone(), |notes| format!("{notes} · {why}")),
-                );
-            }
+        if let Err(error) = check_size(output, reply.data.unpacked_size) {
+            let _ = fs::remove_file(output);
+            return Err(error);
         }
         Ok(reply)
     }
@@ -107,6 +93,19 @@ impl Kuna {
     /// The images of the dyld shared cache `binary`.
     pub fn images(&self, binary: &Path) -> Result<Reply<Images>, Error> {
         self.query("unpack", binary, &["--list"])
+    }
+}
+
+/// Whether the file at `output` has the `said` bytes kuna reported; anything else is a truncated or foreign file.
+fn check_size(output: &Path, said: u64) -> Result<(), Error> {
+    let found = fs::metadata(output)
+        .map_err(|error| Error::Reported(format!("the unpacked file cannot be read: {error}")))?
+        .len();
+    match found == said {
+        true => Ok(()),
+        false => Err(Error::Reported(format!(
+            "the unpacked file is {found} bytes, kuna said {said}"
+        ))),
     }
 }
 
@@ -170,5 +169,16 @@ mod tests {
         let text = LIST.replace("libcaller", "li\\u001b[2Jb\\u202ec");
         let list: Images = parse(&text).expect("parses");
         assert!(!list.images[0].path.contains(['\u{1b}', '\u{202e}']));
+    }
+
+    #[test]
+    fn a_file_of_another_size_than_kuna_said_is_an_error_naming_both() {
+        let scratch = crate::kuna::Scratch::new().expect("a directory");
+        let file = scratch.path().join("out");
+        std::fs::write(&file, "abc").expect("writes");
+        assert!(check_size(&file, 3).is_ok());
+        let message = check_size(&file, 5).expect_err("short").to_string();
+        assert!(message.contains('3') && message.contains('5'), "{message}");
+        assert!(check_size(&scratch.path().join("none"), 0).is_err());
     }
 }

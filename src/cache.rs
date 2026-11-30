@@ -1,6 +1,7 @@
 //! The per-user cache: one folder per analysed binary, in the user's cache directory.
 
 mod index;
+mod unpacked;
 
 pub use index::Served;
 
