@@ -121,6 +121,7 @@ pub fn view_name(view: View) -> &'static str {
         View::PCode => "p-code",
         View::Summary => "summary",
         View::Images => "images",
+        View::Fid => "fid",
     }
 }
 
@@ -132,6 +133,7 @@ fn per_function(view: View) -> bool {
         | View::Xrefs
         | View::Hex
         | View::PCode
+        | View::Fid
         | View::CallGraph => true,
         View::Strings
         | View::Crypto
@@ -269,6 +271,7 @@ impl App {
             View::Decompile => "decompiling",
             View::Disassembly => "disassembling",
             View::CallGraph => "loading the call graph of",
+            View::Fid => "identifying",
             View::Xrefs
             | View::Strings
             | View::Crypto
@@ -729,7 +732,7 @@ impl App {
     }
 
     /// Runs a `:` command: `q` `q!` `quit`, `e NAME|0xADDR` (`edit`), `crypto` `blobs` `catalog` `modes`,
-    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `set` `set!` `mode` and `mode!`.
+    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `fid [DB]`, `set` `set!` `mode` and `mode!`.
     fn command(&mut self, line: &str) {
         let line = line.trim();
         let (name, argument) = line
@@ -758,6 +761,7 @@ impl App {
             ("export", "") => self.message = Some("usage: :export DIR".to_string()),
             ("export", dir) => self.export_command(dir),
             ("unpack", argument) => self.unpack_command(argument),
+            ("fid", database) => self.fid_command(database),
             ("crypto", "") => self.open_view(View::Crypto),
             ("blobs", "") => self.open_view(View::Blobs),
             ("", _) => {}

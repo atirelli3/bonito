@@ -182,3 +182,54 @@ fn a_refusal_says_what_was_refused_and_why() {
         .expect_err("refused");
     assert_eq!(error.to_string(), "option name is empty");
 }
+
+fn fid_db() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.fid")
+}
+
+fn with_fid(path: &str) -> Result<Options, Refused> {
+    Options::default().with_fid(path)
+}
+
+#[test]
+fn a_database_is_a_real_file_kept_by_its_absolute_path() {
+    let db = fid_db();
+    let options = with_fid(db.to_str().expect("utf-8")).expect("valid");
+    assert_eq!(options.fid(), Some(db.as_path()));
+    let relative = with_fid("tests/fixtures/fid_audit_x86_64.fid")
+        .expect("the working directory is the package");
+    assert_eq!(relative.fid(), Some(db.as_path()));
+    for bad in [
+        "",
+        "nope.fid",
+        env!("CARGO_MANIFEST_DIR"),
+        "//srv/share/a.fid",
+    ] {
+        let refused = with_fid(bad).expect_err(bad).to_string();
+        assert!(refused.contains("database"), "{bad}: {refused}");
+    }
+}
+
+#[test]
+fn a_database_changes_nothing_a_decompile_is_run_with() {
+    let options = with_fid(fid_db().to_str().expect("utf-8")).expect("valid");
+    assert!(options.is_default() && options.args().is_empty());
+    assert_eq!(options.to_string(), "");
+    assert_ne!(
+        options,
+        Options::default(),
+        "but it is a change, so the generation moves"
+    );
+}
+
+#[test]
+fn every_other_change_keeps_the_database() {
+    let options = with_fid(fid_db().to_str().expect("utf-8")).expect("valid");
+    let changed = with(&options, "namestyle", "ghidra");
+    assert_eq!(changed.fid(), options.fid());
+    assert_eq!(
+        changed.with_mode("reliable").expect("valid").fid(),
+        options.fid()
+    );
+    assert_eq!(changed.without_option("namestyle").fid(), options.fid());
+}

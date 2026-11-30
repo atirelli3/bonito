@@ -1022,3 +1022,56 @@ fn a_cut_listing_and_kunas_notes_reach_the_status() {
         assert!(notes.contains(part), "{notes}");
     }
 }
+
+fn fid_binary() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64")
+}
+
+#[test]
+fn the_worker_asks_kuna_what_the_database_says_about_a_function() {
+    let db = fid_binary().with_extension("fid");
+    let shared = Arc::new(Shared::default());
+    let options = shared
+        .options()
+        .with_fid(db.to_str().expect("utf-8"))
+        .expect("valid");
+    shared.replace(options);
+    let (tx, rx) = mpsc::channel();
+    let (requests, queue) = mpsc::channel();
+    let worker = spawn_with(
+        Arc::new(pinned_kuna()),
+        fid_binary(),
+        shared,
+        None,
+        queue,
+        tx,
+    )
+    .expect("spawns");
+    assert!(matches!(rx.recv(), Ok(Msg::Functions(Ok(_)))));
+    requests.send(request(View::Fid, 0x401000)).expect("sends");
+    let lines = next_lines(&rx, View::Fid, 0x401000);
+    assert!(
+        lines.iter().any(|line| line.contains("audit_mix")),
+        "{lines:?}"
+    );
+    drop(requests);
+    worker.join().expect("ends");
+}
+
+#[test]
+fn without_a_database_the_fid_view_says_how_to_give_one() {
+    let (tx, rx) = mpsc::channel();
+    let (requests, queue) = mpsc::channel();
+    let worker = spawn(Arc::new(pinned_kuna()), fid_binary(), queue, tx).expect("spawns");
+    assert!(matches!(rx.recv(), Ok(Msg::Functions(Ok(_)))));
+    requests.send(request(View::Fid, 0x401000)).expect("sends");
+    let Ok(Msg::Code {
+        answer: Err(error), ..
+    }) = rx.recv()
+    else {
+        panic!("expected a refusal");
+    };
+    assert!(error.to_string().contains(":fid"), "{error}");
+    drop(requests);
+    worker.join().expect("ends");
+}

@@ -25,6 +25,7 @@ use crate::options::Options;
 pub use scratch::Scratch;
 
 pub use export::{Exported, Progress};
+pub use fid::{Fid, check_database};
 pub use graph::{Graph, Node};
 pub use json::{
     Blobs, Crypto, Decompiled, Disassembly, Function, Hexdump, Located, Op, Pcode, Strings,

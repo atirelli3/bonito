@@ -1,6 +1,8 @@
 //! The options a decompile runs with: kuna's `--mode` and `--option NAME VALUE`, chosen by the user.
 
+use crate::kuna;
 use std::fmt;
+use std::path::{self, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The longest option name, value or mode that is accepted.
@@ -26,6 +28,8 @@ impl std::error::Error for Refused {}
 pub struct Options {
     mode: Option<String>,
     set: Vec<(String, String)>,
+    /// The FID database `:fid` asks; it is not an option of a decompile.
+    fid: Option<PathBuf>,
 }
 
 impl Options {
@@ -41,6 +45,7 @@ impl Options {
         Ok(Self {
             mode,
             set: self.set.clone(),
+            fid: self.fid.clone(),
         })
     }
 
@@ -74,6 +79,7 @@ impl Options {
         Ok(Self {
             mode: self.mode.clone(),
             set,
+            fid: self.fid.clone(),
         })
     }
 
@@ -87,7 +93,24 @@ impl Options {
                 .filter(|(known, _)| known != name)
                 .cloned()
                 .collect(),
+            fid: self.fid.clone(),
         }
+    }
+
+    /// The FID database at `path`, made absolute from the working directory: it must be a regular file kuna may read.
+    pub fn with_fid(&self, path: &str) -> Result<Self, Refused> {
+        let refused = |why: String| Refused(format!("database {path:?}: {why}"));
+        let absolute = path::absolute(path).map_err(|error| refused(error.to_string()))?;
+        kuna::check_database(&absolute).map_err(|error| Refused(error.to_string()))?;
+        Ok(Self {
+            fid: Some(absolute),
+            ..self.clone()
+        })
+    }
+
+    /// The FID database, if `:fid` was given one.
+    pub fn fid(&self) -> Option<&Path> {
+        self.fid.as_deref()
     }
 
     /// The mode, if one is set; none is kuna's `auto`.
@@ -101,7 +124,7 @@ impl Options {
         found.map(|(_, value)| value.as_str())
     }
 
-    /// Whether nothing is set: kuna runs as if bonito were not there.
+    /// Whether nothing is set that changes a decompile: kuna runs as if bonito were not there. A FID database does not.
     pub fn is_default(&self) -> bool {
         self.mode.is_none() && self.set.is_empty()
     }

@@ -1,6 +1,4 @@
 //! What `kuna fid query` prints: the names a function-identification database has for the function at an address.
-// ponytail: `:fid` (#97) is the first reader of the fields; the allow goes with it.
-#![allow(dead_code)]
 
 use super::text::Text;
 use super::{Error, Kuna, Reply, hex, query_args};
@@ -41,7 +39,7 @@ pub struct Fid {
 impl Kuna {
     /// The names the FID database `database` has for the function at `address` of `binary`, without renaming anything.
     pub fn fid(&self, binary: &Path, database: &Path, address: u64) -> Result<Reply<Fid>, Error> {
-        check_database(database, DATABASE_LIMIT)?;
+        check_database(database)?;
         let mut args = query_args("fid", binary, &[])?;
         args.insert(1, OsString::from("query"));
         args.extend([
@@ -57,6 +55,7 @@ impl Kuna {
 
 /// Whether `path` starts with two separators, either kind in any mix: Windows reads that as a network share.
 // ponytail: a mapped drive letter or a mounted share (`/mnt/smb`) looks like any other path and is not caught.
+// Nor is a file swapped for a FIFO or a huge file between this check and kuna's open: kuna takes a path, not a handle.
 fn names_a_network_location(path: &str) -> bool {
     let mut start = path.chars();
     matches!(
@@ -65,8 +64,13 @@ fn names_a_network_location(path: &str) -> bool {
     )
 }
 
-/// Refuses `database` unless it is an absolute path to a regular file of at most `limit` bytes, not a network location.
-fn check_database(database: &Path, limit: u64) -> Result<(), Error> {
+/// Refuses `database` unless it is an absolute path to a regular file bonito may hand to kuna.
+pub fn check_database(database: &Path) -> Result<(), Error> {
+    check_database_within(database, DATABASE_LIMIT)
+}
+
+/// `check_database` with the most bytes a database may have.
+fn check_database_within(database: &Path, limit: u64) -> Result<(), Error> {
     let refused = |why: String| Error::Refused(format!("database {database:?}: {why}"));
     if !database.is_absolute() || names_a_network_location(&database.to_string_lossy()) {
         return Err(refused(
@@ -179,19 +183,20 @@ mod tests {
         let scratch = crate::kuna::Scratch::new().expect("a directory");
         let file = scratch.path().join("a.fid");
         std::fs::write(&file, "twelve bytes").expect("writes");
-        assert!(check_database(&file, 12).is_ok());
-        let too_big = check_database(&file, 11)
+        assert!(check_database_within(&file, 12).is_ok());
+        let too_big = check_database_within(&file, 11)
             .expect_err("over the limit")
             .to_string();
         assert!(too_big.contains("too big"), "{too_big}");
-        let folder = check_database(scratch.path(), 1 << 20)
+        let folder = check_database_within(scratch.path(), 1 << 20)
             .expect_err("a folder")
             .to_string();
         assert!(folder.contains("not a file"), "{folder}");
-        let missing = check_database(&scratch.path().join("none"), 1 << 20).expect_err("missing");
+        let missing =
+            check_database_within(&scratch.path().join("none"), 1 << 20).expect_err("missing");
         assert!(missing.to_string().contains("cannot read"), "{missing}");
         assert!(
-            check_database(Path::new("a.fid"), 1 << 20).is_err(),
+            check_database_within(Path::new("a.fid"), 1 << 20).is_err(),
             "relative"
         );
     }

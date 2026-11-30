@@ -2056,3 +2056,171 @@ fn an_image_name_that_looks_like_a_flag_is_refused_before_kuna_runs() {
     assert!(said.contains("not an image name"), "{said}");
     assert!(app.take_reopen().is_none());
 }
+
+fn fid_path() -> String {
+    let db = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.fid");
+    db.to_str().expect("utf-8").to_string()
+}
+
+/// An answer to a request for `view` at `address`, made with the options of `generation`.
+fn answer_for(view: View, address: u64, generation: u64, line: &str) -> Msg {
+    Msg::Code {
+        view,
+        address,
+        generation,
+        answer: Ok(Reply {
+            data: vec![line.to_string()],
+            notes: None,
+        }),
+    }
+}
+
+#[test]
+fn colon_fid_without_a_database_says_how_to_give_one() {
+    let (mut app, queue) = three();
+    colon(&mut app, "fid");
+    let said = app.message.clone().expect("a message");
+    assert!(said.contains("usage: :fid DB"), "{said}");
+    assert_eq!(queue.try_recv(), Err(mpsc::TryRecvError::Empty));
+}
+
+#[test]
+fn colon_fid_with_a_database_sets_it_and_asks_about_the_selected_function() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(app.options().fid(), Some(Path::new(&fid_path())));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    let shown = app.shown.as_ref().map(|shown| shown.request.view);
+    assert_eq!(shown, Some(View::Fid));
+    assert_eq!(app.options_note(), None, "no decompile option is set");
+    assert_eq!(view_name(View::Fid), "fid");
+}
+
+#[test]
+fn colon_fid_refuses_a_bad_database_and_keeps_the_one_set() {
+    let (mut app, queue) = three();
+    colon(&mut app, "fid /no/such/file.fid");
+    let said = app.message.clone().expect("a message");
+    assert!(said.contains("database"), "{said}");
+    assert!(app.options().fid().is_none());
+    assert_eq!(queue.try_recv(), Err(mpsc::TryRecvError::Empty));
+    colon(&mut app, &format!("fid {}", fid_path()));
+    colon(&mut app, "fid //srv/share/other.fid");
+    assert_eq!(app.options().fid(), Some(Path::new(&fid_path())));
+}
+
+#[test]
+fn colon_fid_alone_reuses_the_database_for_the_next_function() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    let ctrl_w = key(
+        KeyCode::Char('w'),
+        KeyModifiers::CONTROL,
+        KeyEventKind::Press,
+    );
+    app.update(ctrl_w).expect("updates");
+    type_text(&mut app, "hj");
+    colon(&mut app, "fid");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, BETA)));
+}
+
+#[test]
+fn an_answer_made_with_an_older_database_is_dropped_and_the_new_one_asked_for() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    assert_eq!(app.shared().generation(), 1);
+    app.update(answer_for(View::Fid, ALPHA, 0, "old database"))
+        .expect("updates");
+    assert!(
+        matches!(app.current(), Some((_, Loaded::Loading))),
+        "the stale answer is dropped"
+    );
+    app.update(answer_for(View::Fid, ALPHA, 1, "new database"))
+        .expect("updates");
+    assert!(matches!(app.current(), Some((_, Loaded::Ready(..)))));
+}
+
+#[test]
+fn a_new_database_or_a_changed_option_reloads_the_fid_view_shown() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer"))
+        .expect("updates");
+    colon(&mut app, "set! namestyle ghidra");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)), "asked again");
+    assert!(matches!(app.current(), Some((_, Loaded::Loading))));
+    assert!(app.options().fid().is_some(), "the database stays");
+}
+
+#[test]
+fn colon_fid_over_a_decompile_asks_once_for_the_fid_view_and_not_for_the_decompile() {
+    let (mut app, queue) = three();
+    type_text(&mut app, "gd");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Decompile, ALPHA)));
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "no second request"
+    );
+}
+
+#[test]
+fn switching_database_while_the_fid_view_is_shown_asks_once() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.c");
+    colon(&mut app, &format!("fid {}", other.display()));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "no second request"
+    );
+}
+
+#[test]
+fn colon_fid_says_which_database_it_took() {
+    let (mut app, _queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    let said = app.message.clone().expect("a message");
+    assert!(said.starts_with("FID database: "), "{said}");
+}
+
+#[test]
+fn switching_database_drops_the_answer_of_the_old_one() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer of A"))
+        .expect("updates");
+    assert!(matches!(app.current(), Some((_, Loaded::Ready(..)))));
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.c");
+    colon(&mut app, &format!("fid {}", other.display()));
+    assert!(
+        matches!(app.current(), Some((_, Loaded::Loading))),
+        "A's answer is gone"
+    );
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+}
+
+#[test]
+fn colon_fid_with_the_same_database_asks_kuna_again() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer"))
+        .expect("updates");
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(
+        queue.try_recv(),
+        Ok(asked(View::Fid, ALPHA)),
+        "the file may have changed"
+    );
+    assert_eq!(app.shared().generation(), 1, "the options did not change");
+}
