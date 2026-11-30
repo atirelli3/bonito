@@ -102,3 +102,4 @@ Modules: `main.rs` (thin), `kuna.rs`, `rea.rs`, `app.rs`, `keymap.rs`, `ui.rs`; 
    2026-11-25, `:unpack` and `:fid` on 2026-11-30): `gr gh gp gs gi`, `:catalog`, `:docs`.
 7. Unpack follow-ups, only if wanted: sweep dead sessions' `.partial-*` and old `.unpacked` files, Enter on an image row,
    `--raw-lzma`, FID renaming (`kuna_fid_db`).
+8. `src/app.rs` is 817 lines, over the 800-line soft ceiling: split it (the view table, `command`) when it is next touched.
