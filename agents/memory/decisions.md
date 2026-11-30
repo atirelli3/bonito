@@ -271,3 +271,42 @@ fact the code doesn't say.
   loop while it copies and expects a flat folder; `Progress.failed` is parsed and not shown; a FIFO swapped in between
   the check and the open is covered by `O_NONBLOCK` only on Linux, macOS and the BSDs; the Windows rename and the
   `-o` path are exercised by CI only.
+
+## Unpack and FID (#13: `:unpack [IMAGE|--list]`, `:fid [DB]`)
+- [USER-YES] (2026-11-30) The unpacked file goes into bonito's private cache folder (`<entry>.unpacked`, or
+  `<entry>.<image>-<hash>.unpacked` for one image of a dyld cache), never next to the sample: a sample folder could ship a
+  link with kuna's default name and kuna would write through it. FID is a query only (`:fid DB`): renaming through
+  `kuna_fid_db` / `:set fid on` stays out.
+- [WHY] Re-opening is a new **session** in the same terminal (`src/session.rs`). The terminal, the input thread and the signal
+  thread are started once; each session has its own `Kuna`, `Cache`, `App`, worker / reference / export threads and a `Stop`
+  guard, and returns the `Reopen` (path + note) when `:unpack` made an image. Between sessions `Stop` has joined every thread,
+  the next kuna is located (`kuna --version`), then `drain` drops the old session's queued answers and stale keys; a queued
+  SIGTERM / SIGHUP and a failed terminal read (that thread has ended) still end bonito. The note ("unpacked X (upx, N bytes)")
+  is the new session's warning, shown all session.
+- [WHY] The unpack runs on a thread of its own (`worker::unpack::spawn`, answer `Msg::Unpacked`), not on the loop: the first
+  version blocked the loop up to the 300 s call deadline, so a SIGTERM / SIGHUP, `:q` and `Stop`'s `cancel` all waited. Now
+  `Stop` cancels kuna and joins the job (`App::take_unpack_job`); `App`'s `Drop` joins one nobody took (a panic). One at a
+  time: a second `:unpack` says "an unpack is running already". The screen shows `unpacking…` from the command until the
+  answer.
+- [WHY] A finished unpack is served again without running kuna: its name carries the entry's key hash (path, size, mtime,
+  kuna version), kuna writes `<it>.partial-<pid>` (cleared first, links removed as links) and `publish_unpacked` renames it
+  into place, refusing when the binary changed meanwhile (`Cache::unchanged`); a cache hit is refused for the same reason.
+  `:unpack` on an unpacked image says it is not packed (kuna's reason) and the session goes on.
+- [WHY] `:fid`'s database lives in `Options` (the worker already reads `(options, generation)` per request), but it is not a
+  decompile option: `is_default()`, `args()` and `Display` ignore it, so the cache stays in use and the status line shows no
+  option. There is one generation: `:set` / `:mode` also drop the cached FID lookups and re-ask the one shown (cheap);
+  `:fid DB` drops them even for the same database (the file may have changed) and asks once. The path is made absolute with
+  `std::path::absolute`, not `canonicalize`: on Windows that returns `\\?\C:\..`, which the network-location check refuses.
+- [KEPT] Left as they are: partials of a dead session and finished `.unpacked` files of stale keys are never swept (same as
+  the export's `.partial-<pid>`; an unpacked dyld image can be large); two sessions on Windows publishing the same unpack can
+  fail the rename; the database file can be swapped for a FIFO or a huge file between `check_database` and kuna's open (kuna
+  takes a path, not a handle); `kuna --version` for the next session runs with the old frame on screen and the signal thread
+  installed, so a hung probe ends on a queued signal only after its 300 s deadline; the terminal is restored after the old
+  session's threads are joined (short: they end on `cancel`); PKLITE's `unpacked_size` is unchecked (no fixture), a mismatch
+  is an error naming both numbers; Enter on an image row does nothing (`:unpack NAME`); `--raw-lzma` is not exposed;
+  `src/app.rs` is over the 800-line soft ceiling.
+- [WHY] Workflow lessons of this item: the shell's `cd` can stick between calls (use absolute paths); zsh does not split an
+  unquoted `$var` into words; the safety check refuses an `rm` whose target is a shell variable (write to fresh names
+  instead); the `rtk` filter hides `ls` and some `cargo test` summary lines (use `tail`); GateGuard asks its facts once per
+  new file.
+
