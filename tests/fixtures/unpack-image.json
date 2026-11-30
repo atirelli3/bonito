@@ -1,0 +1,7 @@
+{
+  "binary": "/samples/dyld_shared_cache_arm64e",
+  "output": "/cache/dyld_shared_cache_arm64e.libcaller.unpacked",
+  "packer": "dyld_shared_cache",
+  "image": "libcaller",
+  "unpacked_size": 32958
+}

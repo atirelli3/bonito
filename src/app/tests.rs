@@ -1,11 +1,12 @@
 //! Tests for the app state, the loop and the worker.
 use super::*;
 use crate::cache::{Cache, Key};
-use crate::kuna::Scratch;
+use crate::kuna::{Kuna, Scratch};
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use std::path::Path;
 use std::sync::mpsc;
+use std::time::Duration;
 
 /// An app and the queue its requests for the worker go to.
 fn app_with(binary: &str, version: &str, warning: Option<&str>) -> (App, Receiver<Request>) {
@@ -333,6 +334,11 @@ fn screen(terminal: &Terminal<TestBackend>) -> String {
     buffer.content().iter().map(|cell| cell.symbol()).collect()
 }
 
+/// A sender for what the loop starts itself; nothing reads its end.
+fn spare() -> Sender<Msg> {
+    mpsc::channel().0
+}
+
 fn terminal() -> Terminal<TestBackend> {
     Terminal::new(TestBackend::new(100, 3)).expect("a test terminal")
 }
@@ -343,7 +349,7 @@ fn the_loop_draws_each_answer_and_stops_on_q() {
     tx.send(answer(&["main"], None)).expect("sends");
     tx.send(press(KeyCode::Char('q'))).expect("sends");
     let mut terminal = terminal();
-    run(&mut terminal, &mut app(), &rx).expect("runs");
+    run(&mut terminal, &mut app(), &rx, &spare()).expect("runs");
     let screen = screen(&terminal);
     assert!(
         screen.contains("functions: 1 · hello.elf · kuna 1.1005"),
@@ -356,7 +362,7 @@ fn the_loop_fails_when_every_sender_is_gone() {
     let (tx, rx) = mpsc::channel::<Msg>();
     drop(tx);
     let mut terminal = terminal();
-    let error = run(&mut terminal, &mut app(), &rx).expect_err("fails");
+    let error = run(&mut terminal, &mut app(), &rx, &spare()).expect_err("fails");
     assert_eq!(error.to_string(), "the event sources stopped");
     assert!(screen(&terminal).contains("loading"));
 }
@@ -367,7 +373,7 @@ fn the_loop_returns_a_terminal_read_failure() {
     tx.send(Msg::Input(Err(io::Error::other("gone"))))
         .expect("sends");
     let mut terminal = terminal();
-    let error = run(&mut terminal, &mut app(), &rx).expect_err("fails");
+    let error = run(&mut terminal, &mut app(), &rx, &spare()).expect_err("fails");
     assert_eq!(error.to_string(), "cannot read the terminal: gone");
 }
 
@@ -1433,7 +1439,7 @@ fn the_loop_gives_the_app_the_height_of_its_panes() {
     tx.send(press(KeyCode::Char('q'))).expect("sends");
     let mut terminal = Terminal::new(TestBackend::new(100, 12)).expect("a test terminal");
     let mut app = app();
-    run(&mut terminal, &mut app, &rx).expect("runs");
+    run(&mut terminal, &mut app, &rx, &spare()).expect("runs");
     // 12 rows less the 2-row status, less the 2 border rows.
     assert_eq!(app.rows, 8);
 }
@@ -1846,4 +1852,375 @@ fn searching_code_that_has_not_loaded_says_so() {
     enter(&mut app);
     slash(&mut app, "/foo");
     assert_eq!(app.message.as_deref(), Some("nothing to search yet"));
+}
+
+/// The pinned kuna, located for `analysed`.
+fn real_kuna(analysed: &Path) -> Arc<Kuna> {
+    let name = if cfg!(windows) { "kuna.exe" } else { "kuna" };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/kuna")
+        .join(name);
+    Arc::new(kuna::locate(Some(&path), analysed).expect("run scripts/kuna.sh first"))
+}
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+/// An app on `binary`, with the real kuna and a cache under `scratch`, and the queue its requests go to.
+fn app_on(binary: &Path, scratch: &Scratch) -> (App, Receiver<Request>, Arc<Cache>) {
+    let (requests, queue) = mpsc::channel();
+    let kuna = real_kuna(binary);
+    let key = Key::of(binary, kuna.version()).expect("a key");
+    let cache = Arc::new(Cache::open_in(&scratch.path().join("cache"), key).expect("opens"));
+    let mut app = App::new(
+        binary.to_path_buf(),
+        kuna.version().to_string(),
+        None,
+        requests,
+    );
+    app.use_kuna(kuna);
+    app.use_cache(Arc::clone(&cache));
+    (app, queue, cache)
+}
+
+/// Starts the unpack `:unpack` queued and applies its answer, as the loop does; whether there was one.
+fn run_pending(app: &mut App) -> bool {
+    let (tx, rx) = mpsc::channel();
+    app.start_pending(&tx);
+    if app.unpack_note().is_none() {
+        return false;
+    }
+    let answer = rx
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the unpack answered");
+    app.update(answer).expect("updates");
+    true
+}
+
+#[test]
+fn colon_unpack_list_asks_for_the_images_of_the_whole_binary() {
+    let (mut app, queue) = three();
+    colon(&mut app, "unpack --list");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Images, 0)));
+    let shown = app.shown.as_ref().map(|shown| shown.request.view);
+    assert_eq!(shown, Some(View::Images));
+    assert_eq!(view_name(View::Images), "images");
+    assert!(!run_pending(&mut app), "listing needs no unpack");
+}
+
+#[test]
+fn colon_unpack_without_a_cache_or_kuna_says_so_and_does_nothing() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "unpack");
+    assert_eq!(
+        app.message.as_deref(),
+        Some("there is no cache to unpack into")
+    );
+    assert!(!run_pending(&mut app));
+    assert!(app.take_reopen().is_none() && app.running());
+}
+
+#[test]
+fn colon_unpack_of_the_upx_fixture_opens_the_unpacked_image() {
+    let scratch = Scratch::new().expect("a directory");
+    let packed = fixture("upx_packed_x86_64");
+    let (mut app, _queue, cache) = app_on(&packed, &scratch);
+    colon(&mut app, "unpack");
+    assert_eq!(app.unpack_note(), Some("unpacking…"));
+    assert!(app.running(), "the screen shows `unpacking…` first");
+    assert!(run_pending(&mut app), "the job ran");
+    assert!(!app.running(), "this session is over");
+    let reopen = app.take_reopen().expect("an image to open");
+    assert_eq!(Some(reopen.path.clone()), cache.unpacked(None));
+    assert_eq!(
+        std::fs::metadata(&reopen.path).expect("a file").len(),
+        31640
+    );
+    assert!(
+        reopen.note.contains("upx") && reopen.note.contains("31640"),
+        "{}",
+        reopen.note
+    );
+    let listed = real_kuna(&reopen.path)
+        .functions(&reopen.path)
+        .expect("lists");
+    assert!(listed.data.len() > 10, "the packed file listed none");
+    assert!(!run_pending(&mut app), "nothing left to do");
+}
+
+#[test]
+fn a_second_unpack_of_the_same_binary_opens_the_finished_file_without_kuna() {
+    let scratch = Scratch::new().expect("a directory");
+    let packed = fixture("upx_packed_x86_64");
+    let (mut app, _queue, _cache) = app_on(&packed, &scratch);
+    colon(&mut app, "unpack");
+    assert!(run_pending(&mut app));
+    let first = app.take_reopen().expect("an image");
+    let (mut again, _queue, _cache) = app_on(&packed, &scratch);
+    colon(&mut again, "unpack");
+    assert!(!run_pending(&mut again), "no job: it is in the cache");
+    let second = again.take_reopen().expect("an image");
+    assert_eq!(second.path, first.path);
+    assert!(second.note.contains("cache"), "{}", second.note);
+}
+
+#[test]
+fn colon_unpack_of_a_file_that_is_not_packed_says_why_and_keeps_the_session() {
+    let scratch = Scratch::new().expect("a directory");
+    let (mut app, _queue, cache) = app_on(&fixture("hello.elf"), &scratch);
+    colon(&mut app, "unpack");
+    assert!(run_pending(&mut app));
+    let said = app.message.clone().expect("kuna's reason");
+    assert!(said.contains("no UPX PackHeader"), "{said}");
+    assert!(app.running() && app.take_reopen().is_none());
+    assert_eq!(cache.unpacked(None), None);
+    let entries = std::fs::read_dir(scratch.path().join("cache"))
+        .expect("a folder")
+        .count();
+    assert_eq!(entries, 0, "no partial file is left");
+}
+
+#[test]
+fn colon_unpack_with_an_image_name_opens_that_image_of_a_dyld_cache() {
+    let scratch = Scratch::new().expect("a directory");
+    let dyld = fixture("dyld_cache_arm64e/dyld_shared_cache_arm64e");
+    let (mut app, _queue, cache) = app_on(&dyld, &scratch);
+    colon(&mut app, "unpack libcaller");
+    assert!(run_pending(&mut app));
+    let reopen = app.take_reopen().expect("an image");
+    assert_eq!(Some(reopen.path.clone()), cache.unpacked(Some("libcaller")));
+    assert_eq!(cache.unpacked(None), None, "not the whole cache");
+    assert!(reopen.note.contains("dyld_shared_cache"), "{}", reopen.note);
+    assert!(
+        reopen
+            .note
+            .starts_with("unpacked libcaller of dyld_shared_cache_arm64e"),
+        "{}",
+        reopen.note
+    );
+}
+
+#[test]
+fn a_second_unpack_while_one_runs_is_refused() {
+    let scratch = Scratch::new().expect("a directory");
+    let (mut app, _queue, _cache) = app_on(&fixture("upx_packed_x86_64"), &scratch);
+    colon(&mut app, "unpack");
+    colon(&mut app, "unpack");
+    assert_eq!(app.message.as_deref(), Some("an unpack is running already"));
+    assert!(run_pending(&mut app), "the first one still runs");
+}
+
+#[test]
+fn a_finished_unpack_is_not_opened_once_the_binary_changed() {
+    let scratch = Scratch::new().expect("a directory");
+    let copy = scratch.path().join("packed");
+    std::fs::copy(fixture("upx_packed_x86_64"), &copy).expect("copies");
+    let (mut app, _queue, _cache) = app_on(&copy, &scratch);
+    colon(&mut app, "unpack");
+    assert!(run_pending(&mut app));
+    assert!(app.take_reopen().is_some());
+    let (mut again, _queue, _cache) = app_on(&copy, &scratch);
+    std::fs::write(&copy, "something else entirely").expect("changes");
+    colon(&mut again, "unpack");
+    let said = again.message.clone().expect("a message");
+    assert!(said.contains("changed"), "{said}");
+    assert!(again.take_reopen().is_none() && again.running());
+}
+
+#[test]
+fn unpacking_what_an_unpack_made_says_it_is_not_packed() {
+    let scratch = Scratch::new().expect("a directory");
+    let (mut app, _queue, _cache) = app_on(&fixture("upx_packed_x86_64"), &scratch);
+    colon(&mut app, "unpack");
+    assert!(run_pending(&mut app));
+    let unpacked = app.take_reopen().expect("an image").path;
+    let (mut next, _queue, _cache) = app_on(&unpacked, &scratch);
+    colon(&mut next, "unpack");
+    assert!(run_pending(&mut next));
+    let said = next.message.clone().expect("a reason");
+    assert!(said.contains("no UPX PackHeader"), "{said}");
+    assert!(next.take_reopen().is_none() && next.running());
+}
+
+#[test]
+fn an_image_name_that_looks_like_a_flag_is_refused_before_kuna_runs() {
+    let scratch = Scratch::new().expect("a directory");
+    let dyld = fixture("dyld_cache_arm64e/dyld_shared_cache_arm64e");
+    let (mut app, _queue, _cache) = app_on(&dyld, &scratch);
+    colon(&mut app, "unpack --image");
+    assert!(run_pending(&mut app));
+    let said = app.message.clone().expect("a refusal");
+    assert!(said.contains("not an image name"), "{said}");
+    assert!(app.take_reopen().is_none());
+}
+
+fn fid_path() -> String {
+    let db = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.fid");
+    db.to_str().expect("utf-8").to_string()
+}
+
+/// An answer to a request for `view` at `address`, made with the options of `generation`.
+fn answer_for(view: View, address: u64, generation: u64, line: &str) -> Msg {
+    Msg::Code {
+        view,
+        address,
+        generation,
+        answer: Ok(Reply {
+            data: vec![line.to_string()],
+            notes: None,
+        }),
+    }
+}
+
+#[test]
+fn colon_fid_without_a_database_says_how_to_give_one() {
+    let (mut app, queue) = three();
+    colon(&mut app, "fid");
+    let said = app.message.clone().expect("a message");
+    assert!(said.contains("usage: :fid DB"), "{said}");
+    assert_eq!(queue.try_recv(), Err(mpsc::TryRecvError::Empty));
+}
+
+#[test]
+fn colon_fid_with_a_database_sets_it_and_asks_about_the_selected_function() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(app.options().fid(), Some(Path::new(&fid_path())));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    let shown = app.shown.as_ref().map(|shown| shown.request.view);
+    assert_eq!(shown, Some(View::Fid));
+    assert_eq!(app.options_note(), None, "no decompile option is set");
+    assert_eq!(view_name(View::Fid), "fid");
+}
+
+#[test]
+fn colon_fid_refuses_a_bad_database_and_keeps_the_one_set() {
+    let (mut app, queue) = three();
+    colon(&mut app, "fid /no/such/file.fid");
+    let said = app.message.clone().expect("a message");
+    assert!(said.contains("database"), "{said}");
+    assert!(app.options().fid().is_none());
+    assert_eq!(queue.try_recv(), Err(mpsc::TryRecvError::Empty));
+    colon(&mut app, &format!("fid {}", fid_path()));
+    colon(&mut app, "fid //srv/share/other.fid");
+    assert_eq!(app.options().fid(), Some(Path::new(&fid_path())));
+}
+
+#[test]
+fn colon_fid_alone_reuses_the_database_for_the_next_function() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    let ctrl_w = key(
+        KeyCode::Char('w'),
+        KeyModifiers::CONTROL,
+        KeyEventKind::Press,
+    );
+    app.update(ctrl_w).expect("updates");
+    type_text(&mut app, "hj");
+    colon(&mut app, "fid");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, BETA)));
+}
+
+#[test]
+fn an_answer_made_with_an_older_database_is_dropped_and_the_new_one_asked_for() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    assert_eq!(app.shared().generation(), 1);
+    app.update(answer_for(View::Fid, ALPHA, 0, "old database"))
+        .expect("updates");
+    assert!(
+        matches!(app.current(), Some((_, Loaded::Loading))),
+        "the stale answer is dropped"
+    );
+    app.update(answer_for(View::Fid, ALPHA, 1, "new database"))
+        .expect("updates");
+    assert!(matches!(app.current(), Some((_, Loaded::Ready(..)))));
+}
+
+#[test]
+fn a_new_database_or_a_changed_option_reloads_the_fid_view_shown() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer"))
+        .expect("updates");
+    colon(&mut app, "set! namestyle ghidra");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)), "asked again");
+    assert!(matches!(app.current(), Some((_, Loaded::Loading))));
+    assert!(app.options().fid().is_some(), "the database stays");
+}
+
+#[test]
+fn colon_fid_over_a_decompile_asks_once_for_the_fid_view_and_not_for_the_decompile() {
+    let (mut app, queue) = three();
+    type_text(&mut app, "gd");
+    assert_eq!(queue.try_recv(), Ok(asked(View::Decompile, ALPHA)));
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "no second request"
+    );
+}
+
+#[test]
+fn switching_database_while_the_fid_view_is_shown_asks_once() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.c");
+    colon(&mut app, &format!("fid {}", other.display()));
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "no second request"
+    );
+}
+
+#[test]
+fn colon_fid_says_which_database_it_took() {
+    let (mut app, _queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    let said = app.message.clone().expect("a message");
+    assert!(said.starts_with("FID database: "), "{said}");
+}
+
+#[test]
+fn switching_database_drops_the_answer_of_the_old_one() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer of A"))
+        .expect("updates");
+    assert!(matches!(app.current(), Some((_, Loaded::Ready(..)))));
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fid_audit_x86_64.c");
+    colon(&mut app, &format!("fid {}", other.display()));
+    assert!(
+        matches!(app.current(), Some((_, Loaded::Loading))),
+        "A's answer is gone"
+    );
+    assert_eq!(queue.try_recv(), Ok(asked(View::Fid, ALPHA)));
+}
+
+#[test]
+fn colon_fid_with_the_same_database_asks_kuna_again() {
+    let (mut app, queue) = three();
+    colon(&mut app, &format!("fid {}", fid_path()));
+    queue.try_recv().expect("asked");
+    app.update(answer_for(View::Fid, ALPHA, 1, "answer"))
+        .expect("updates");
+    colon(&mut app, &format!("fid {}", fid_path()));
+    assert_eq!(
+        queue.try_recv(),
+        Ok(asked(View::Fid, ALPHA)),
+        "the file may have changed"
+    );
+    assert_eq!(app.shared().generation(), 1, "the options did not change");
 }

@@ -1127,3 +1127,163 @@ fn a_flood_on_stderr_does_not_block_kuna() {
     let output = run_plain(Path::new("/bin/sh"), ["-c", script]).expect("runs");
     assert_eq!(output.stdout, "ok");
 }
+
+const DYLD: &str = "dyld_cache_arm64e/dyld_shared_cache_arm64e";
+
+#[test]
+fn unpacking_the_upx_fixture_writes_an_image_kuna_can_list() {
+    let kuna = real_kuna();
+    let scratch = Scratch::new().expect("a directory");
+    let output = scratch.path().join("upx.unpacked");
+    let packed = fixture("upx_packed_x86_64");
+    let reply = kuna.unpack(&packed, None, &output).expect("unpacks");
+    assert_eq!(
+        (reply.data.packer.as_str(), reply.data.unpacked_size),
+        ("upx", 31640)
+    );
+    assert_eq!(fs::metadata(&output).expect("written").len(), 31640);
+    assert!(
+        kuna.functions(&packed).is_err(),
+        "the packed file lists none"
+    );
+    let listed = kuna.functions(&output).expect("lists the unpacked image");
+    assert!(listed.data.len() > 10, "{} functions", listed.data.len());
+    assert_eq!(reply.notes, None);
+}
+
+#[test]
+fn a_file_that_is_not_packed_is_kunas_error_and_writes_nothing() {
+    let scratch = Scratch::new().expect("a directory");
+    let output = scratch.path().join("hello.unpacked");
+    let result = real_kuna().unpack(&fixture("hello.elf"), None, &output);
+    let Err(Error::Failed { stderr, .. }) = result else {
+        panic!("expected kuna's refusal: {result:?}");
+    };
+    assert!(stderr.contains("no UPX PackHeader"), "{stderr}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn the_images_of_the_dyld_fixture_are_listed() {
+    let reply = real_kuna().images(&fixture(DYLD)).expect("lists");
+    let paths: Vec<&str> = reply.data.images.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        ["/usr/lib/libcaller.dylib", "/usr/lib/libcallee.dylib"]
+    );
+}
+
+#[test]
+fn one_image_of_the_dyld_fixture_is_written_as_a_file() {
+    let scratch = Scratch::new().expect("a directory");
+    let output = scratch.path().join("caller.unpacked");
+    let reply = real_kuna()
+        .unpack(&fixture(DYLD), Some("libcaller"), &output)
+        .expect("unpacks");
+    assert_eq!(reply.data.packer, "dyld_shared_cache");
+    assert_eq!(reply.notes, None);
+    let size = fs::metadata(&output).expect("written").len();
+    assert_eq!(size, reply.data.unpacked_size);
+    let listed = real_kuna().functions(&output).expect("lists the image");
+    assert!(listed.data.iter().any(|f| f.name == "_caller_entry"));
+}
+
+#[test]
+fn an_image_asked_of_a_file_that_is_not_a_cache_is_refused_and_removed() {
+    let scratch = Scratch::new().expect("a directory");
+    let output = scratch.path().join("whole.unpacked");
+    let packed = fixture("upx_packed_x86_64");
+    let result = real_kuna().unpack(&packed, Some("libcaller"), &output);
+    assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
+    assert!(!output.exists(), "the whole file kuna wrote is gone");
+}
+
+#[test]
+fn an_image_name_that_could_be_a_flag_never_reaches_kuna() {
+    let scratch = Scratch::new().expect("a directory");
+    let output = scratch.path().join("x.unpacked");
+    for name in ["--list", "-o", ""] {
+        let result = real_kuna().unpack(&fixture(DYLD), Some(name), &output);
+        assert!(
+            matches!(result, Err(Error::Refused(_))),
+            "{name:?}: {result:?}"
+        );
+    }
+    assert!(!output.exists());
+}
+
+#[test]
+fn an_unpack_output_has_to_be_an_absolute_path() {
+    let relative = Path::new("rel.unpacked");
+    let result = real_kuna().unpack(&fixture("upx_packed_x86_64"), None, relative);
+    assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
+}
+
+#[test]
+fn an_unpack_never_writes_over_what_is_there_nor_through_a_link() {
+    let scratch = Scratch::new().expect("a directory");
+    let packed = fixture("upx_packed_x86_64");
+    let taken = scratch.path().join("taken.unpacked");
+    fs::write(&taken, "mine").expect("writes");
+    let result = real_kuna().unpack(&packed, None, &taken);
+    assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
+    assert_eq!(fs::read_to_string(&taken).expect("reads"), "mine");
+    #[cfg(unix)]
+    {
+        let victim = scratch.path().join("victim");
+        let link = scratch.path().join("link.unpacked");
+        std::os::unix::fs::symlink(&victim, &link).expect("a dangling link");
+        let result = real_kuna().unpack(&packed, None, &link);
+        assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
+        assert!(!victim.exists(), "nothing was written through the link");
+    }
+}
+
+fn fid_binary() -> PathBuf {
+    fixture("fid_audit_x86_64")
+}
+
+fn fid_db() -> PathBuf {
+    fixture("fid_audit_x86_64.fid")
+}
+
+#[test]
+fn fid_names_the_two_stripped_functions_of_the_audit_fixture() {
+    let kuna = real_kuna();
+    for (address, name) in [(0x401000, "audit_mix"), (0x401020, "audit_fold")] {
+        let reply = kuna
+            .fid(&fid_binary(), &fid_db(), address)
+            .expect("queries");
+        assert_eq!(reply.notes, None);
+        assert_eq!(reply.data.status, "single_candidate", "{name}");
+        assert_eq!(reply.data.candidates[0].name, name);
+    }
+}
+
+#[test]
+fn fid_says_no_match_for_a_function_the_database_does_not_know() {
+    let reply = real_kuna()
+        .fid(&fixture("hello.elf"), &fid_db(), 0x201140)
+        .expect("queries");
+    assert_eq!(reply.data.status, "no_match");
+    assert!(reply.data.candidates.is_empty());
+}
+
+#[test]
+fn fid_with_a_database_that_is_not_there_is_refused_before_kuna_runs() {
+    let missing = fixture("nope.fid");
+    let result = real_kuna().fid(&fid_binary(), &missing, 0x401000);
+    let Err(Error::Refused(why)) = result else {
+        panic!("expected a refusal before kuna runs: {result:?}");
+    };
+    assert!(why.contains("cannot read"), "{why}");
+}
+
+#[test]
+fn fid_refuses_a_database_path_that_is_relative_or_a_network_location() {
+    for db in ["audit.fid", "//server/share/a.fid", r"\\server\share\a.fid"] {
+        let result = real_kuna().fid(&fid_binary(), Path::new(db), 0x401000);
+        // A path that starts with // is absolute on Unix: it must still be refused.
+        assert!(matches!(result, Err(Error::Refused(_))), "{db}: {result:?}");
+    }
+}

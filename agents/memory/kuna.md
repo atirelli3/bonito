@@ -208,3 +208,33 @@ Verified 2026-11-25 against kuna 1.1005 on `tests/fixtures/hello.elf` and `/bin/
 - [WHY] `Kuna::export` runs through the same `run` as every call (env allowlist, scratch cwd, process-group kill, the
   stop flag) with a 24 h deadline in place of 300 s. It refuses a non-empty folder, checks afterwards that `.streaming`
   is gone and `index.jsonl` is there, and counts the rows (a row with an `error` is a function kuna could not decompile).
+
+## Unpack and FID (#13)
+Verified 2026-11-30 against kuna 1.1005 on `tests/fixtures/{upx_packed_x86_64,dyld_cache_arm64e/,fid_audit_x86_64*}` (recorded
+JSON: `unpack-*.json`, `fid-query-*.json`; the fixtures come from kuna's own tree, see `tests/fixtures/README.md`).
+- [WHY] `kuna unpack <bin> -o OUT --json` writes the unpacked image to OUT; without `-o` it writes `<bin>.unpacked` next to the
+  sample. **kuna writes through a symlink at `-o` and over a file already there** (a `victim` file behind a link became an
+  ELF): bonito always passes a fresh path in its private cache folder, and `Kuna::unpack` refuses a path that exists
+  (`symlink_metadata`, so a dangling link counts) or is relative. The packed fixture has `kuna functions` = exit 0, `count: 0`
+  and an `error` ("try `kuna unpack`"): the function list fails and the status line says so, yet `:unpack` works; unpacked it
+  lists 70.
+- [WHY] A not-packed file exits 1 (`no UPX PackHeader found` + a `note:` line) and writes nothing; `--list` on a non-cache
+  exits 2. `--image NAME` on a file that is **not** a dyld cache is silently ignored: exit 0 and the whole file is unpacked, so
+  `Kuna::unpack` refuses the reply (`Unpacked.image` is none) and removes the file. `NAME` matches an install name by its stem or
+  path; an ambiguous one (`lib`) is refused by kuna listing the close names, an index (`1`) is not accepted.
+- [WHY] `unpacked_size` equals the written file's size for UPX (ELF, PE), NEOLite and a dyld image (checked; PKLITE has no
+  fixture): a different size is an error naming both numbers and the file is removed, so a truncated file is never published.
+- [WHY] `kuna fid query <bin> --db F --addr A --json`: one address gives `{status, instruction_boundary, entry_source,
+  candidates:[{name, specific_hash_matches, code_unit_size_matches,..}], specific_hash_evidence?, reason?, ..}`. `status` is
+  `single_candidate`, `ambiguous`, `no_match` or `unavailable` (`reason`: `too_short`, `mask_failed`,
+  `decode_context_mismatch`); an address inside an instruction is `no_match` + `inside_instruction`; `identity_verified` is
+  always false. Exit 0 whatever the status; exit 1 for a database that is missing, unreadable or does not apply.
+- [WHY] A name from a hash is a **guess**: on `audit_fold` the full hash matches one name while the specific hash differs
+  (`no_candidate_matches`), and flipping one hash byte still gives `single_candidate`. The view says "a guess, not an
+  identification", shows whether the specific hash and the size agree, and a status bonito does not know claims nothing (no
+  rows, no evidence line).
+- [WHY] kuna reads the whole `.fid` into memory: `--db /dev/zero` reached 10 GB in 8 s and a FIFO blocks until the 300 s
+  deadline, so `check_database` accepts only an absolute path to a regular file of at most 256 MiB, never a network location
+  (two leading separators of either kind, any mix). A hostile `.fid` (huge counts, wrong version, truncated) failed fast and
+  cleanly.
+

@@ -1,0 +1,18 @@
+{
+  "address": "0x401001",
+  "binary": "/samples/stripped",
+  "candidates": [],
+  "code_unit_size": 8,
+  "database": "/dbs/audit.fid",
+  "database_format": "kuna_fid",
+  "entry_source": "user_supplied",
+  "full_hash": "0x7be226ced4275240",
+  "identity_verified": false,
+  "instruction_boundary": "inside_instruction",
+  "language": "x86:LE:64:default",
+  "match_basis": "full_hash",
+  "requested_address": "0x401001",
+  "specific_hash": "0xf60d2b5d25b4437d",
+  "specific_hash_evidence": "no_candidates",
+  "status": "no_match"
+}

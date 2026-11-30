@@ -79,7 +79,7 @@ impl App {
         generation: u64,
         answer: Result<Reply<Vec<String>>, kuna::Error>,
     ) {
-        if request.view == View::Decompile && generation != self.shared.generation() {
+        if depends_on_options(request.view) && generation != self.shared.generation() {
             return;
         }
         self.answered(request, answer);
@@ -252,15 +252,15 @@ impl App {
         self.use_options(next, format!("mode = {name}"));
     }
 
-    /// Makes `options` the ones to decompile with, if they differ: the decompiles kept are made with the old ones
-    /// and are dropped, and the one shown is asked for again. Says `said` either way.
+    /// Makes `options` the ones to decompile with, if they differ: the decompiles and FID lookups kept are made with
+    /// the old ones and are dropped, and the one shown is asked for again. Says `said` either way.
     fn use_options(&mut self, options: Options, said: String) {
         if options != self.options() {
             self.shared.replace(options);
             self.views
-                .retain(|request, _| request.view != View::Decompile);
+                .retain(|request, _| !depends_on_options(request.view));
             let shown = self.shown.as_ref().map(|shown| shown.request);
-            if let Some(request) = shown.filter(|request| request.view == View::Decompile) {
+            if let Some(request) = shown.filter(|request| depends_on_options(request.view)) {
                 self.ask(request);
             }
         }
@@ -268,7 +268,7 @@ impl App {
     }
 
     /// Answers the last key or command.
-    fn say(&mut self, message: &str) {
+    pub(super) fn say(&mut self, message: &str) {
         self.message = Some(message.to_string());
     }
 }
@@ -310,4 +310,37 @@ fn in_modes(reference: &Reference, name: &str) -> Result<(), String> {
         "no such mode: {name} (known: {}; :mode! sends it anyway)",
         known.join(", ")
     ))
+}
+
+/// Whether the answer for a view is made with the options (the decompile) or the FID database (`:fid`).
+fn depends_on_options(view: View) -> bool {
+    matches!(view, View::Decompile | View::Fid)
+}
+
+impl App {
+    /// `:fid DB` sets the FID database and shows what it says about the function; `:fid` alone shows it for the next one.
+    pub(super) fn fid_command(&mut self, database: &str) {
+        if database.is_empty() {
+            if self.options().fid().is_none() {
+                return self
+                    .say("usage: :fid DB (a kuna .fid database), then :fid for each function");
+            }
+            return self.open_view(View::Fid);
+        }
+        let next = match self.options().with_fid(database) {
+            Ok(next) => next,
+            Err(refused) => return self.say(&refused.to_string()),
+        };
+        // A lookup kept is dropped even for the same database: the file may have changed. The view opened below asks.
+        self.views.retain(|request, _| request.view != View::Fid);
+        if next != self.options() {
+            self.shared.replace(next);
+            self.views
+                .retain(|request, _| !depends_on_options(request.view));
+        }
+        self.open_view(View::Fid);
+        if self.message.is_none() {
+            self.say(&format!("FID database: {database}"));
+        }
+    }
 }
