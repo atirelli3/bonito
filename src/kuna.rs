@@ -18,6 +18,7 @@ mod json;
 mod reference;
 mod scratch;
 mod text;
+mod unpack;
 
 use crate::options::Options;
 pub use scratch::Scratch;
@@ -114,6 +115,8 @@ pub enum Error {
     Parse(serde_json::Error),
     /// kuna exited cleanly but reported a problem in its document.
     Reported(String),
+    /// bonito refused the request before running kuna; the text says why.
+    Refused(String),
 }
 
 impl fmt::Display for Error {
@@ -173,6 +176,7 @@ impl fmt::Display for Error {
                 text::single_line(&source.to_string(), STDERR_LIMIT)
             ),
             Self::Reported(message) => write!(f, "kuna reported: {message}"),
+            Self::Refused(why) => f.write_str(why),
         }
     }
 }
@@ -194,7 +198,8 @@ impl std::error::Error for Error {
             | Self::TimedOut(_)
             | Self::TooLarge(_)
             | Self::Cancelled
-            | Self::Reported(_) => None,
+            | Self::Reported(_)
+            | Self::Refused(_) => None,
         }
     }
 }

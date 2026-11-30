@@ -1,0 +1,9 @@
+{
+  "binary": "/samples/dyld_shared_cache_arm64e",
+  "arch": "arm64e",
+  "mappings": 4,
+  "images": [
+    {"index": 0, "address": 6442455040, "address_hex": "0x180001000", "path": "/usr/lib/libcaller.dylib"},
+    {"index": 1, "address": 6442459136, "address_hex": "0x180002000", "path": "/usr/lib/libcallee.dylib"}
+  ]
+}

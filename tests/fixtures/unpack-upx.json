@@ -1,0 +1,22 @@
+{
+  "binary": "/samples/upx_packed_x86_64",
+  "output": "/cache/upx_packed_x86_64.unpacked",
+  "packer": "upx",
+  "loader_version": 13,
+  "format": 22,
+  "format_name": "linux/amd64",
+  "method": 2,
+  "method_name": "NRV2B_LE32",
+  "level": 8,
+  "filter": 73,
+  "filter_hex": "0x49",
+  "pack_header_offset": 11328,
+  "pack_header_offset_hex": "0x2c40",
+  "packed_size": 11364,
+  "compressed_size": 8564,
+  "unpacked_size": 31640,
+  "count": 9,
+  "blocks": [
+    {"offset": 256, "offset_hex": "0x100", "u_len": 792, "c_len": 226, "method": 2, "method_name": "NRV2B_LE32", "filter": 0, "filter_hex": "0x00", "stored": false}
+  ]
+}
