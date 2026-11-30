@@ -185,6 +185,7 @@ fn lines_of(
         View::Crypto => Ok(crypto_reply(kuna.crypto(binary)?)),
         View::Blobs => Ok(blobs_reply(kuna.blobs(binary)?)),
         View::Summary => Ok(summary_reply(kuna.summary(binary)?)),
+        View::Images => Ok(images_reply(kuna.images(binary)?)),
         View::Catalog => Ok(catalog_reply(kuna.catalog()?)),
         View::Modes => Ok(modes_reply(kuna.modes()?)),
         View::Docs => docs_reply(kuna, address),
@@ -665,11 +666,14 @@ fn short_pointers(data: &Xrefs) -> Option<String> {
 mod export;
 mod graph;
 mod reference;
+mod unpack;
 
 pub use export::spawn as spawn_export;
 use graph::graph_lines;
 pub use reference::spawn as spawn_reference;
 use reference::{catalog_reply, docs_reply, modes_reply};
+use unpack::images_reply;
+pub use unpack::spawn as spawn_unpack;
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@
 use crate::cache::Cache;
 use crate::jumps::{Jumps, Spot};
 use crate::keymap::{self, Action, Keymap, Motion, View};
-use crate::kuna::{self, Function, Reference, Reply};
+use crate::kuna::{self, Function, Kuna, Reference, Reply};
 use crate::options::Shared;
 use crate::ui;
 use crate::view::Pane;
@@ -17,6 +17,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
+use std::thread::JoinHandle;
 
 /// How many loaded views are kept: each can hold a hundred thousand lines.
 const MAX_VIEWS: usize = 64;
@@ -44,6 +45,8 @@ pub enum Msg {
     Reference(Result<Reply<Reference>, kuna::Error>),
     /// How the whole-binary export is going.
     Export(Export),
+    /// The answer to `:unpack`: the image to open, or why there is none.
+    Unpacked(Result<Reopen, kuna::Error>),
     /// The answer to a `Request`: the lines of that view of the function at `address`.
     Code {
         view: View,
@@ -117,6 +120,7 @@ pub fn view_name(view: View) -> &'static str {
         View::Hex => "hex",
         View::PCode => "p-code",
         View::Summary => "summary",
+        View::Images => "images",
     }
 }
 
@@ -133,6 +137,7 @@ fn per_function(view: View) -> bool {
         | View::Crypto
         | View::Blobs
         | View::Summary
+        | View::Images
         | View::Catalog
         | View::Modes
         | View::Docs => false,
@@ -185,6 +190,14 @@ pub struct App {
     shared: Arc<Shared>,
     /// The cache of the binary, if there is one.
     cache: Option<Arc<Cache>>,
+    /// The kuna that unpacks.
+    kuna: Option<Arc<Kuna>>,
+    /// An unpack `:unpack` asked for (the image, or none for the whole binary), not started yet.
+    unpack: Option<Option<String>>,
+    /// The thread that is unpacking.
+    job: Option<JoinHandle<()>>,
+    /// The unpacked image the next session opens.
+    reopen: Option<unpack::Reopen>,
     /// The height of the panes' text, as drawn last.
     rows: usize,
     running: bool,
@@ -205,6 +218,10 @@ impl App {
             reference: Knowledge::Loading,
             export: Export::Idle,
             cache: None,
+            kuna: None,
+            unpack: None,
+            job: None,
+            reopen: None,
             shared: Arc::default(),
             status: None,
             message: None,
@@ -261,7 +278,8 @@ impl App {
             | View::Docs
             | View::Hex
             | View::PCode
-            | View::Summary => "loading",
+            | View::Summary
+            | View::Images => "loading",
         };
         Some(format!("{verb} {}…", shown.name))
     }
@@ -301,6 +319,7 @@ impl App {
             }
             Msg::Reference(answer) => self.on_reference(answer),
             Msg::Export(status) => self.export = status,
+            Msg::Unpacked(answer) => self.on_unpacked(answer),
             Msg::Code {
                 view,
                 address,
@@ -657,7 +676,8 @@ impl App {
     }
 
     /// `gd` `ga` `gr` `gh` `gp` `gc`, or Enter in the list: `view` of the selected function, or of the one shown (the
-    /// selected one when the view shown is of the whole binary); `gs` `gi` `:crypto` `:blobs`: the whole binary.
+    /// selected one when the view shown is of the whole binary); `gs` `gi` `:crypto` `:blobs` `:unpack --list`: the
+    /// whole binary.
     fn open_view(&mut self, view: View) {
         if !per_function(view) {
             let name = self.binary_name();
@@ -709,7 +729,7 @@ impl App {
     }
 
     /// Runs a `:` command: `q` `q!` `quit`, `e NAME|0xADDR` (`edit`), `crypto` `blobs` `catalog` `modes`,
-    /// `docs [TOPIC]`, `export DIR`, `set` `set!` `mode` and `mode!`.
+    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `set` `set!` `mode` and `mode!`.
     fn command(&mut self, line: &str) {
         let line = line.trim();
         let (name, argument) = line
@@ -737,6 +757,7 @@ impl App {
             ("docs", topic) => self.open_docs(topic),
             ("export", "") => self.message = Some("usage: :export DIR".to_string()),
             ("export", dir) => self.export_command(dir),
+            ("unpack", argument) => self.unpack_command(argument),
             ("crypto", "") => self.open_view(View::Crypto),
             ("blobs", "") => self.open_view(View::Blobs),
             ("", _) => {}
@@ -754,11 +775,13 @@ fn row_address(pane: &Pane) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Draws the app and applies messages until it quits or the terminal fails; no sender left is an error too.
+/// Draws the app and applies messages until it quits or the terminal fails; no sender left is an error too. An
+/// unpack `:unpack` asked for starts on `tx`'s behalf once the screen shows it.
 pub fn run<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
     rx: &Receiver<Msg>,
+    tx: &Sender<Msg>,
 ) -> Result<(), Box<dyn Error>>
 where
     B::Error: 'static,
@@ -766,6 +789,7 @@ where
     while app.running() {
         app.set_rows(ui::text_rows(Rect::from(terminal.size()?)));
         terminal.draw(|frame| ui::render(frame, app))?;
+        app.start_pending(tx);
         let msg = rx.recv().map_err(|_| "the event sources stopped")?;
         app.update(msg)?;
     }
@@ -775,11 +799,13 @@ where
 mod events;
 mod lookup;
 mod options;
+mod unpack;
 
 pub use events::spawn_input;
 #[cfg(unix)]
 pub use events::spawn_signals;
 pub use options::Knowledge;
+pub use unpack::Reopen;
 
 use lookup::function_named;
 

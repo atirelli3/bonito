@@ -1,6 +1,4 @@
 //! What `kuna unpack` prints: the packer it recognised, or the images of a dyld shared cache.
-// ponytail: `:unpack` (#95) is the first caller; the allow goes with it.
-#![allow(dead_code)]
 
 use super::text::Text;
 use super::{Error, Kuna, Reply, query_args};

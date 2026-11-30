@@ -1,6 +1,4 @@
 //! Where an unpacked image of the binary is kept: a file next to the entry, written to a partial name first.
-// ponytail: `:unpack` (#95) is the first caller; the allow goes with it.
-#![allow(dead_code)]
 
 use super::{Cache, at, clean_name, fnv1a, remove_any};
 use std::path::PathBuf;

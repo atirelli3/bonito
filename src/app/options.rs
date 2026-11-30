@@ -268,7 +268,7 @@ impl App {
     }
 
     /// Answers the last key or command.
-    fn say(&mut self, message: &str) {
+    pub(super) fn say(&mut self, message: &str) {
         self.message = Some(message.to_string());
     }
 }

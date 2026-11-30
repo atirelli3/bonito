@@ -187,6 +187,7 @@ fn status_line(app: &App) -> String {
     let name = single_line(&name.to_string_lossy(), NAME_LIMIT);
     let mut parts = vec![state];
     parts.extend(app.loading());
+    parts.extend(app.unpack_note().map(str::to_string));
     parts.extend([&app.message, &app.status].into_iter().flatten().cloned());
     parts.extend(app.view_note().map(str::to_string));
     parts.extend(app.options_note());
