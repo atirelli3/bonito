@@ -99,6 +99,9 @@ Facts about the two engines bonito drives, researched 2026-11-24 against kuna v1
 - [WHY] Git Bash's `tar` is GNU tar and can't read `.zip`: on Windows `kuna.sh` calls the system bsdtar
   (`%SYSTEMROOT%\System32\tar.exe`). The Windows path is only exercised by CI's `test (windows-latest)`.
 - [WHY] AUR already ships `kuna-bin` (provides `kuna`); nixpkgs has no kuna.
+- [WHY] `release.yml`'s `create` job publishes `kuna.sha256` (one `SHA  kuna-vVERSION-PLATFORM.EXT` line per platform
+  pinned in `kuna-version`) as a release asset, for the installers (#17) to verify kuna without cloning the repo.
+  It is mechanically derived from `kuna-version`, so bumping that file needs no separate update.
 
 ## REA (#14: `:rea CMD [ARGS..]`)
 Built 2026-12-10 against `rea-agents` 7.1.0 (npm; `rea --help`'s catalog, `src/cliCommandNames.ts` upstream) on kuna

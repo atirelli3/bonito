@@ -3,12 +3,17 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: read
 
 jobs:
   ci:
+    # A PR already runs ci.yml via its own trigger; calling it again here would share that
+    # run's ci-${{ github.ref }} concurrency group and cancel it.
+    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   create:
@@ -26,9 +31,20 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Publish the pinned kuna's sha256 sums
+        # Same platform -> extension rule as scripts/kuna.sh, so install.sh/install.ps1 (#17) can
+        # fetch and verify the pinned kuna without cloning the repo.
+        run: |
+          awk 'NR == 1 { v = $1; next } NF == 2 { printf "%s  kuna-v%s-%s.%s\n", $2, v, $1, ($1 ~ /^windows/ ? "zip" : "tar.gz") }' kuna-version > kuna.sha256
+          gh release upload "$GITHUB_REF_NAME" kuna.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   upload:
     needs: create
+    # create is skipped on a PR (it needs ci, which only runs on push); still dry-run the
+    # builds there so a release.yml edit is proven before the first real tag exercises it.
+    if: ${{ !cancelled() && (needs.create.result == 'success' || github.event_name == 'pull_request') }}
     permissions:
       contents: write
     strategy:
@@ -40,6 +56,7 @@ jobs:
           - { target: aarch64-apple-darwin, os: macos-latest }
           - { target: x86_64-apple-darwin, os: macos-latest }
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,4 +72,5 @@ jobs:
           target: ${{ matrix.target }}
           locked: true
           checksum: sha256
+          dry-run: ${{ github.event_name == 'pull_request' }}
           token: ${{ github.token }}

@@ -174,8 +174,16 @@ fact the code doesn't say.
   every checkout has `persist-credentials: false`. `dtolnay/rust-toolchain` takes the toolchain from its *ref name*,
   so a SHA pin needs an explicit `toolchain: stable` or it installs nothing useful. Dependabot (Actions, weekly,
   `ci:` prefix) bumps the SHA and the comment together; its PRs have no issue, the one exception to the workflow, and
-  still need all 3 checks. A workflow edit is checked with `actionlint` (`brew install actionlint`) plus the PR's own
-  run; `release.yml` only runs on a tag, so its edits are untested until the first release.
+  still need all 3 checks. A workflow edit is checked with `actionlint` (`pacman -S actionlint` here; `brew install
+  actionlint` on macOS) plus the PR's own run.
+- [USER-YES] (2026-12-10) Release targets, 6: `release.yml` also triggers on a `pull_request` scoped to its own path,
+  dry-running all 6 `upload` builds (`taiki-e/upload-rust-binary-action`'s `dry-run: true`) so an edit is proven
+  before the first real tag exercises it. `ci` runs only on `push` (a PR already runs `ci.yml` via its own trigger;
+  calling it again would share that run's `ci-${{ github.ref }}` concurrency group and cancel it), which skips
+  `create` by default (`needs: ci` + default `if: success()`); `upload`'s own `if` keeps it running on a PR despite
+  `create` being skipped. `create` derives `kuna.sha256` from `kuna-version` (one `SHA  kuna-vVERSION-PLATFORM.EXT`
+  line per pinned platform, same `.zip`-for-windows rule as `scripts/kuna.sh`) and uploads it as a release asset, so
+  the installers (#17) can fetch and verify the pinned kuna without cloning the repo.
 - [WHY] The UI needs a terminal and `main` refuses a non-terminal, so no test can start it (crossterm would fall back
   to `/dev/tty`). `tests/smoke.rs` covers every path that ends before `try_init`; the screen itself is covered by
   `TestBackend` tests, and a change to the live path is also run by hand on a pty (strip CSI before matching: ratatui
