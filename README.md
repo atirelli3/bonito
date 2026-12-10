@@ -29,3 +29,7 @@ bash scripts/gate.sh    # fmt, clippy, tests + coverage (needs cargo-llvm-cov)
 ## Contributing
 
 Workflow, gates and conventions live in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE).
