@@ -42,6 +42,13 @@ fact the code doesn't say.
 - [WHY] `gh`'s token needed two incremental scope refreshes this session (`gh auth refresh -s read:project`, then
   `-s project`) before `scripts/task.sh` could read, then write, the board. Ask the user to run it (`! gh auth refresh
   -s \u2026`) rather than retrying the same call.
+- [WHY] The `rtk` hook does more than hide noisy lines (see the #13 entry below): on #15, `head -N file.rs > out`
+  and `gh pr checks` each returned plausible-looking but fabricated content instead of the real bytes (an elided
+  function-body skeleton for the former; a shrinking, nonstandard "Passed/Failed" summary for the latter, across
+  three calls in a row). Caught only by cross-checking against the `Read` tool (accurate every time this session)
+  and `rtk proxy <cmd>` (raw, unfiltered). Verify any Bash output through one of those two before acting on it for
+  a mechanical refactor (extracting or moving file content) or a merge go/no-go decision \u2014 especially output that
+  looks suspiciously condensed, or whose numbers move the wrong way between repeated calls of the same command.
 - [WHY] `rea-agents` (REA) refuses to run on Node versions outside `^22.23.4 || ^24.22.1 || >=26.12.1`; this machine's
   mise default (25.9.0) is outside that range. `mise install node@26.15.0` then `mise exec node@26.15.0 -- rea \u2026` (or
   `npm i -g rea-agents@VERSION` run the same way) is needed to install and run it at all, including just to record
@@ -333,4 +340,32 @@ fact the code doesn't say.
   in `Loading` forever (uncovered by `evict()`), and `App::open`'s generic re-ask fallback corrupting a still-loading
   `:rea` pane on a jumplist revisit. Running all four dimensions in parallel on a new driver/command surface, not just
   rust + code review, is worth the cost.
+
+## Visual mode and yank (#15: v/V, y)
+- [USER-YES] (2026-12-10) Scope: char-wise (`v`) and line-wise (`V`) selection, in both the code pane and the function
+  list — full vim fidelity in the list too (not a linewise-only simplification), since the user asked for literal vim
+  semantics everywhere. `y` copies the selection to the system clipboard via OSC 52. No paste, no block-visual: bonito
+  only views kuna's output, so there is nothing to write back and no use case for a block selection.
+- [WHY] zellij and tuios answer or forward a bare OSC 52 themselves; wrapping it the way tmux and GNU screen need
+  (DCS passthrough) would break it for them, since neither understands that frame. `src/clipboard.rs` detects only
+  `$TMUX` / `$STY`; everything else (zellij, tuios, kitty, wezterm, a plain terminal) gets the bare sequence.
+- [WHY] Landed as two commits, not five (one per sub-issue, #110-#114, as usual): `cargo clippy --all-targets -D
+  warnings` is a whole-program dead-code check, and `App::apply`'s exhaustive match on `Action` (no `_` arm,
+  deliberately, see the keymap.rs entry above) means `view.rs`'s `Pane` API, `keymap.rs`'s new actions,
+  `clipboard.rs` and `app.rs`'s wiring cannot each pass the gate standalone — confirmed by three separate reviewer
+  passes on an interim diff, after the first naive five-commit split hit exactly this wall. They landed together;
+  the UI highlighting (`ui.rs`) stayed a separate commit since it is purely additive (nothing it adds becomes dead
+  if the rest is already wired, and rendering is a visibly separable concern from selection-tracking).
+- [WHY] Esc clears a visual selection directly in `App::on_key` (`pane.clear_visual()`), not through a new `Action`:
+  `Keymap`'s own test (`check_nothing(&["5<Esc>", "g<Esc>", "<Esc>"])`) asserts a bare Esc produces no action, and
+  routing it through `Action` would break that existing contract. Opening a different view also clears the pane
+  being left (`App::open`), so a stale selection never resurfaces on revisit — bonito has no `gv` to resume one.
+- [WHY] `run<B: Backend>`'s loop must stay generic over `TestBackend` (what every app/ui test drives it with) and
+  `CrosstermBackend<Stdout>` (the real terminal), but only the latter can take a raw OSC 52 write — a `B:
+  std::io::Write` bound fails to compile for `TestBackend`-driven tests. A local `RawWrite` trait (default method
+  returns `None`; `Some(self)` only for `CrosstermBackend<W: Write>`) is the fix: `TestBackend`'s empty impl just
+  takes the default no-op.
+- [WHY] `ui.rs` crossed the 800-line soft ceiling once the selection-highlight rendering landed; its inline test
+  module was split into `src/ui/tests.rs` to match every other sizeable module (`view.rs`, `keymap.rs`, `app.rs`)
+  rather than logged as a `[KEPT]` exception, since nothing about the file's size is deliberate.
 
