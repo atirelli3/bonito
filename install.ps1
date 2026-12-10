@@ -77,10 +77,11 @@ New-Item -ItemType Directory -Path $Tmp | Out-Null
 
 try {
     $Asset = "bonito-$Target.zip"
+    $ShaAsset = "bonito-$Target.sha256"
     $AssetPath = Join-Path $Tmp $Asset
     Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Asset" -OutFile $AssetPath
-    $ShaPath = Join-Path $Tmp "$Asset.sha256"
-    Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Asset.sha256" -OutFile $ShaPath
+    $ShaPath = Join-Path $Tmp $ShaAsset
+    Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$ShaAsset" -OutFile $ShaPath
     $Expected = ((Get-Content $ShaPath) -split '\s+')[0]
     $Actual = (Get-FileHash $AssetPath -Algorithm SHA256).Hash.ToLower()
     if ($Actual -ne $Expected) {
