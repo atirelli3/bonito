@@ -93,6 +93,20 @@ fact the code doesn't say.
   installers), independently confirmed by `cachix/install-nix-action` v32 doing the same. Verified in a Docker
   `nixos/nix` container (no local Nix on this machine): `nix flake check --all-systems` and `nix build .#bonito
   .#kuna` both pass, built `bonito --help` and `kuna --version` (= `kuna 1.1005`) both work.
+- [WHY] (#18, 2026-12-10) `pkg/aur/PKGBUILD` (`bonito-bin`) `depends=('kuna' ...)`: a *virtual* dependency, resolved
+  against AUR's own `kuna`/`kuna-git` or `kuna-bin` (which `provides=(kuna)`) — whichever the user has, possibly not
+  the exact pinned version; bonito only ever warns on a version mismatch (`src/kuna.rs`'s `version_warning`), never
+  refuses, so this is safe. No `.SRCINFO` is committed (generated output; the release job regenerates it fresh on
+  every tag so it can't go stale). The release job's AUR push is hand-rolled, not a third-party action (user
+  2026-12-10): the AUR deploy key never passes through someone else's code, pinned to AUR's published ed25519 host
+  key (verified this session against `aur.archlinux.org`'s own fingerprint) rather than `ssh-keyscan`, which would
+  trust-on-first-use with no verification. It runs, builds and shapes the package, and dry-runs on every PR
+  touching `pkg/aur/**`; only the actual push is gated on a real tag *and* the `AUR_SSH_PRIVATE_KEY` secret being
+  set, so the package can be prepared and proven before the user has an AUR account — a missing secret just logs a
+  skipped notice, no red build. Security review caught the secret briefly living in job-level `env` (reachable from
+  the unconditional build step, including on same-repo PRs — a real exfiltration path via a malicious PKGBUILD
+  edit): fixed by moving it to the push step's own `env` and checking presence via a boolean step output instead.
+  No README line yet: the package isn't actually published until the user creates the AUR account and secret.
 - [WHY] (#127, 2026-12-10) The first real `v0.1.0` release exposed that both installers requested the wrong checksum
   asset name (`bonito-$target.tar.gz.sha256` / `bonito-$Target.zip.sha256`): `taiki-e/upload-rust-binary-action`
   actually publishes `bonito-$target.sha256` (no archive extension in the checksum's own name) — every real install
