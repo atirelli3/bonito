@@ -83,14 +83,15 @@ for its PR · **Done** merged. Labels = the type (`feat` `fix` `docs` `refactor`
   The `main` ruleset requires these checks, a PR, squash merges, and blocks force-push and deletion.
 - **Release** (`.github/workflows/release.yml`, on a `vX.Y.Z` tag): re-runs CI, checks the tag equals the
   `Cargo.toml` version, creates the GitHub Release (notes = merged PR titles), uploads `bonito` archives + sha256 for
-  linux x86_64/arm64, macOS arm64/x86_64, windows x86_64.
+  linux x86_64/arm64, macOS arm64/x86_64, windows x86_64/arm64 (the arm64 build runs kuna's x64 build under Windows'
+  emulation; kuna ships no Windows-ARM build). A PR touching `release.yml` dry-runs all 6 builds without uploading.
 
 ### Release
 Only on the user's `release` (a tag publishes public binaries: never tag unasked).
 1. Through the workflow (issue `chore: release vX.Y.Z`, branch, PR): bump `version` in `Cargo.toml`, `cargo check`
    (refreshes `Cargo.lock`), merge.
 2. `git switch main && git pull --ff-only && git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
-3. `gh run watch` the Release run; report success only after `gh release view vX.Y.Z` lists all 5 archives + checksums.
+3. `gh run watch` the Release run; report success only after `gh release view vX.Y.Z` lists all 6 archives + checksums.
 SemVer; stay on `0.y.z` until the user calls 1.0.
 
 ### Audit / Review
