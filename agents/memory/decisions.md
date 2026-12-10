@@ -35,6 +35,17 @@ fact the code doesn't say.
   root. Check `git status` after a review round, and before `git add`.
 - [WHY] The edit tools turn a `\u202e` escape in sent text into the raw character, which rustc refuses in a literal: in
   Rust source write `\u{202e}`; in a JSON string that a test parses, write it through a script with doubled backslashes.
+- [WHY] This machine has no rustup (Arch system `rust` 1.98.1): `rustup component add llvm-tools-preview` is not an
+  option. `cargo-llvm-cov` still works once installed (`cargo install cargo-llvm-cov`) because Arch's standalone
+  `llvm`/`llvm-libs` package already ships `llvm-cov` / `llvm-profdata` at the same version as rustc's LLVM \u2014 check
+  `rustc --version --verbose | grep LLVM` against `pacman -Q llvm`, install `llvm` if the versions would differ.
+- [WHY] `gh`'s token needed two incremental scope refreshes this session (`gh auth refresh -s read:project`, then
+  `-s project`) before `scripts/task.sh` could read, then write, the board. Ask the user to run it (`! gh auth refresh
+  -s \u2026`) rather than retrying the same call.
+- [WHY] `rea-agents` (REA) refuses to run on Node versions outside `^22.23.4 || ^24.22.1 || >=26.12.1`; this machine's
+  mise default (25.9.0) is outside that range. `mise install node@26.15.0` then `mise exec node@26.15.0 -- rea \u2026` (or
+  `npm i -g rea-agents@VERSION` run the same way) is needed to install and run it at all, including just to record
+  fixtures.
 
 ## Product scope (v1)
 - [USER-YES] (2026-11-24) Goal: a Rust TUI with every user-facing kuna feature, interactive, vim motions throughout
