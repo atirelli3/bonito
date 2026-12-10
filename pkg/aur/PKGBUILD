@@ -1,0 +1,22 @@
+# Maintainer: Andrea Tirelli <ta.tirelliandrea@gmail.com>
+pkgname=bonito-bin
+_pkgname="${pkgname%-bin}"
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A terminal UI for kuna, the agent-first Rust decompiler"
+arch=('x86_64' 'aarch64')
+url="https://github.com/atirelli3/bonito"
+license=('Apache-2.0')
+depends=('kuna' 'glibc' 'libgcc')
+optdepends=('nodejs: the optional REA engine (:rea), with rea-agents from npm')
+provides=("${_pkgname}")
+conflicts=("${_pkgname}")
+_dl="${url}/releases/download/v${pkgver}"
+source_x86_64=("${_dl}/${_pkgname}-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("${_dl}/${_pkgname}-aarch64-unknown-linux-gnu.tar.gz")
+sha256sums_x86_64=('8da2344ea222812c55466696c1694bff209ee8ba56f08eb07d046de7dffb80d9')
+sha256sums_aarch64=('2d3df4c860e349d26c8896a8f03040b80ac694070b7172b4236a555c6a65c13f')
+
+package() {
+  install -Dm755 "${_pkgname}" "${pkgdir}/usr/bin/${_pkgname}"
+}
