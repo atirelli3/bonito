@@ -17,6 +17,12 @@ irm https://raw.githubusercontent.com/atirelli3/bonito/main/install.ps1 | iex
 
 Override the install directory with `BONITO_INSTALL_DIR` (`$env:BONITO_INSTALL_DIR` on Windows).
 
+With Nix:
+
+```sh
+nix run github:atirelli3/bonito -- <binary>
+```
+
 ## Build
 
 ```sh

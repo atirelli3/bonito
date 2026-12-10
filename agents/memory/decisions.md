@@ -81,6 +81,18 @@ fact the code doesn't say.
   platform-detection and `kuna.sha256`-line-parsing against fixture strings with no network, wired into CI
   (`shellcheck`/`PSScriptAnalyzer`, both preinstalled on `ubuntu-latest`/`windows-latest`) as the one runnable check
   for that parsing logic, per the project's testing rule.
+- [WHY] (#19, 2026-12-10) `flake.nix` reads `kuna-version` at eval time (`builtins.readFile` + a hand-split, since
+  it's a plain text format, not TOML/JSON) rather than duplicating the version/sha256 pins: one source of truth for
+  every install channel. `packages.kuna` (`fetchurl` the pinned tarball, `autoPatchelfHook` on Linux for
+  `libgcc_s`/`libm`/`libc`) wraps `packages.bonito`'s `BONITO_KUNA` to itself by default (`wrapProgram
+  --set-default`, still overridable) so `nix run`/`nix build .#bonito` gets a working kuna with no extra step.
+  `packages.bonito` (`rustPlatform.buildRustPackage`, `cargoLock.lockFile = ./Cargo.lock`) sets `doCheck = false`:
+  the real test suite needs a fetched kuna binary and `/bin/sh`, neither available inside the Nix build sandbox;
+  `scripts/gate.sh` already runs the tests for real. Targets `x86_64-linux`/`aarch64-linux`/`aarch64-darwin` only —
+  `x86_64-darwin` (Intel Mac) was dropped: `nixpkgs-unstable` 26.11 removed it entirely (no package set, no
+  installers), independently confirmed by `cachix/install-nix-action` v32 doing the same. Verified in a Docker
+  `nixos/nix` container (no local Nix on this machine): `nix flake check --all-systems` and `nix build .#bonito
+  .#kuna` both pass, built `bonito --help` and `kuna --version` (= `kuna 1.1005`) both work.
 - [WHY] (#127, 2026-12-10) The first real `v0.1.0` release exposed that both installers requested the wrong checksum
   asset name (`bonito-$target.tar.gz.sha256` / `bonito-$Target.zip.sha256`): `taiki-e/upload-rust-binary-action`
   actually publishes `bonito-$target.sha256` (no archive extension in the checksum's own name) — every real install
