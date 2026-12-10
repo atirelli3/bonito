@@ -3,12 +3,17 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: read
 
 jobs:
   ci:
+    # A PR already runs ci.yml via its own trigger; calling it again here would share that
+    # run's ci-${{ github.ref }} concurrency group and cancel it.
+    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   create:
