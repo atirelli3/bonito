@@ -41,7 +41,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macos-15, not macos-latest: GitHub's macOS arm64 (macos-latest/26) hosted-runner pool has had an
+        # undocumented capacity shortage since 2026-11-02 (actions/runner#4833) that cancels jobs after a
+        # 15 min queue with no runner ever acquired. Revert once GitHub's capacity recovers.
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
