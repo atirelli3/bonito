@@ -4,6 +4,21 @@ A terminal UI for [kuna](https://github.com/Noelo-Lab/kuna), the agent-first Rus
 
 > Early days: nothing usable yet. Work is tracked in [issues](https://github.com/atirelli3/bonito/issues).
 
+## Install
+
+Once a release exists (none yet — see the banner above), these fetch the latest `bonito` and the
+kuna it pins, verified against each release's own sha256 sums, into `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/atirelli3/bonito/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/atirelli3/bonito/main/install.ps1 | iex
+```
+
+Override the install directory with `BONITO_INSTALL_DIR` (`$env:BONITO_INSTALL_DIR` on Windows).
+
 ## Build
 
 ```sh
