@@ -242,6 +242,39 @@ pub struct Pane {
     top: usize,
     /// The column `j` and `k` try to keep on a shorter line.
     want: usize,
+    /// Where visual mode started, if it is on.
+    anchor: Option<(usize, usize)>,
+    /// Whether the visual selection is whole lines (`V`) rather than characters (`v`); meaningless without `anchor`.
+    linewise: bool,
+}
+
+/// A visual selection: `from` is at or before `to`, comparing `(line, col)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub from: (usize, usize),
+    pub to: (usize, usize),
+    pub linewise: bool,
+}
+
+impl Selection {
+    /// The half-open column range of `row` (0-based, `len` characters long) this selection covers, or `None` if
+    /// `row` is outside it: the whole row when `linewise`, otherwise vim's first-line-from-`from`'s
+    /// column/middle-lines-whole/last-line-to-`to`'s column (inclusive).
+    pub fn row_range(&self, row: usize, len: usize) -> Option<(usize, usize)> {
+        if row < self.from.0 || row > self.to.0 {
+            return None;
+        }
+        if self.linewise {
+            return Some((0, len));
+        }
+        let start = if row == self.from.0 { self.from.1 } else { 0 };
+        let end = if row == self.to.0 {
+            (self.to.1 + 1).min(len)
+        } else {
+            len
+        };
+        Some((start, end))
+    }
 }
 
 impl Pane {
@@ -259,6 +292,8 @@ impl Pane {
             col: 0,
             top: 0,
             want: 0,
+            anchor: None,
+            linewise: false,
         }
     }
 
@@ -332,6 +367,82 @@ impl Pane {
     pub fn go(&mut self, line: usize, col: usize, rows: usize) {
         self.place(line, col);
         self.keep_visible(rows);
+    }
+
+    /// `v` or `V`: no selection starts one at the cursor; the same `linewise` ends it; the other switches it in
+    /// place, keeping the anchor.
+    pub fn visual(&mut self, linewise: bool) {
+        match self.anchor {
+            Some(_) if self.linewise == linewise => self.anchor = None,
+            Some(_) => self.linewise = linewise,
+            None => {
+                self.anchor = Some((self.line, self.col));
+                self.linewise = linewise;
+            }
+        }
+    }
+
+    /// Ends visual mode without yanking (Esc).
+    pub fn clear_visual(&mut self) {
+        self.anchor = None;
+    }
+
+    /// The selection between the anchor and the cursor, if visual mode is on.
+    pub fn selection(&self) -> Option<Selection> {
+        let anchor = self.anchor?;
+        let cursor = (self.line, self.col);
+        let (from, to) = if anchor <= cursor {
+            (anchor, cursor)
+        } else {
+            (cursor, anchor)
+        };
+        Some(Selection {
+            from,
+            to,
+            linewise: self.linewise,
+        })
+    }
+
+    /// `y`: the selected text, ending visual mode and moving the cursor to its start; `None` with nothing selected.
+    pub fn yank(&mut self) -> Option<String> {
+        let selection = self.selection()?;
+        let text = self.selected_text(selection);
+        self.anchor = None;
+        let (line, col) = selection.from;
+        self.place(line, col);
+        Some(text)
+    }
+
+    /// The text `selection` covers: whole lines joined by `\n` when `linewise`, otherwise vim's
+    /// first-line-from-column/middle-lines-whole/last-line-to-column (inclusive), joined the same way.
+    fn selected_text(&self, selection: Selection) -> String {
+        let Selection { from, to, linewise } = selection;
+        if linewise {
+            return self.lines[from.0..=to.0].join("\n");
+        }
+        if from.0 == to.0 {
+            return self.chars_in(from.0, from.1, Some(to.1));
+        }
+        let mut parts = vec![self.chars_in(from.0, from.1, None)];
+        parts.extend(self.lines[from.0 + 1..to.0].iter().cloned());
+        parts.push(self.chars_in(to.0, 0, Some(to.1)));
+        parts.join("\n")
+    }
+
+    /// The characters of `line` from `from_col` to `to_col` (inclusive), or to the end of the line when `None`;
+    /// out-of-range columns are held inside the line, so this never panics on a short or empty line.
+    fn chars_in(&self, line: usize, from_col: usize, to_col: Option<usize>) -> String {
+        let chars: Vec<char> = self
+            .lines
+            .get(line)
+            .map_or("", String::as_str)
+            .chars()
+            .collect();
+        let start = from_col.min(chars.len());
+        let end = to_col
+            .map_or(chars.len(), |col| (col + 1).min(chars.len()))
+            .max(start);
+        chars[start..end].iter().collect()
     }
 
     /// Moves to the next match of `text` after the cursor (before it, if not `forward`), wrapping around the

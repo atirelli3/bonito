@@ -95,6 +95,11 @@ pub enum Action {
     Command(String),
     /// Search for `text`, forward from `/` and backward from `?`.
     Search { text: String, forward: bool },
+    /// `v` or `V`: starts, switches, or ends visual selection on the pane with the focus; char-wise unless
+    /// `linewise`.
+    Visual { linewise: bool },
+    /// `y`: copies the focused pane's selection to the system clipboard; nothing selected does nothing.
+    Yank,
     /// Quit bonito.
     Quit,
 }
@@ -408,6 +413,9 @@ impl Keymap {
             (KeyCode::Char('N'), false) => Some(Action::SearchNext { reverse: true }),
             (KeyCode::Char('*'), false) => Some(Action::SearchWord { forward: true }),
             (KeyCode::Char('#'), false) => Some(Action::SearchWord { forward: false }),
+            (KeyCode::Char('v'), false) => Some(Action::Visual { linewise: false }),
+            (KeyCode::Char('V'), false) => Some(Action::Visual { linewise: true }),
+            (KeyCode::Char('y'), false) => Some(Action::Yank),
             (KeyCode::Char('q'), false) => Some(Action::Quit),
             _ => None,
         }

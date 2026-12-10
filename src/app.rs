@@ -1,6 +1,7 @@
 //! The application state, its workers and the event loop.
 
 use crate::cache::Cache;
+use crate::clipboard;
 use crate::jumps::{Jumps, Spot};
 use crate::keymap::{self, Action, Keymap, Motion, View};
 use crate::kuna::{self, Function, Kuna, Reference, Reply};
@@ -9,11 +10,11 @@ use crate::ui;
 use crate::view::Pane;
 use ratatui::Terminal;
 use ratatui::backend::Backend;
-use ratatui::crossterm::event::{Event, KeyEvent, KeyEventKind};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::layout::Rect;
 use std::collections::HashMap;
 use std::error::Error;
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -206,6 +207,8 @@ pub struct App {
     rea_number: u64,
     /// The height of the panes' text, as drawn last.
     rows: usize,
+    /// A `y` waiting to be written to the real terminal (an OSC 52 sequence), not written yet.
+    clipboard: Option<String>,
     running: bool,
 }
 
@@ -245,6 +248,7 @@ impl App {
             search: None,
             requests,
             rows: 0,
+            clipboard: None,
             running: true,
         }
     }
@@ -252,6 +256,12 @@ impl App {
     /// Records that there is a cache for the binary.
     pub fn use_cache(&mut self, cache: Arc<Cache>) {
         self.cache = Some(cache);
+    }
+
+    /// Takes the clipboard write `y` left pending, if any; the caller is the one with a real terminal to write it
+    /// to.
+    pub fn take_clipboard(&mut self) -> Option<String> {
+        self.clipboard.take()
     }
 
     /// Takes the height of the panes' text; the cursors stay in view.
@@ -376,9 +386,14 @@ impl App {
         }
     }
 
-    /// Feeds the key to the keymap and applies the action it completes; the last message goes with the key.
+    /// Feeds the key to the keymap and applies the action it completes; the last message goes with the key. Esc
+    /// also clears a visual selection on the focused pane directly: `Keymap` only knows about keys, and already
+    /// returns no action for a bare Esc, so the pane-level clear happens here instead of through `Action`.
     fn on_key(&mut self, key: KeyEvent) {
         self.message = None;
+        if key.code == KeyCode::Esc {
+            self.with_pane(|pane, _| pane.clear_visual());
+        }
         if let Some(action) = self.keymap.key(key) {
             self.apply(action);
         }
@@ -405,6 +420,25 @@ impl App {
             Action::Search { text, forward } => self.search(text, false, forward),
             Action::SearchNext { reverse } => self.repeat_search(reverse),
             Action::SearchWord { forward } => self.search_word(forward),
+            Action::Visual { linewise } => self.with_pane(|pane, _| pane.visual(linewise)),
+            Action::Yank => self.yank(),
+        }
+    }
+
+    /// `y`: copies the focused pane's selection to the system clipboard (as an OSC 52 sequence, written out once
+    /// a real terminal is drawing); nothing selected says so instead.
+    fn yank(&mut self) {
+        let text = match self.focus {
+            Focus::List => self.list.yank(),
+            Focus::Code => self.code_mut().and_then(Pane::yank),
+        };
+        match text {
+            Some(text) => {
+                let characters = text.chars().count();
+                self.clipboard = Some(clipboard::osc52_sequence(&text));
+                self.message = Some(format!("yanked {characters} characters"));
+            }
+            None => self.message = Some("nothing selected".to_string()),
         }
     }
 
@@ -639,9 +673,15 @@ impl App {
         }
     }
 
-    /// Shows `request` in the code pane and gives it the focus; a view not loaded is asked for.
+    /// Shows `request` in the code pane and gives it the focus; a view not loaded is asked for. Leaves no visual
+    /// selection behind on the view left, as vim leaves no visual mode active in a buffer once you jump away.
     // ponytail: a view still loading is asked for again, as the worker drops requests a newer one replaced.
     fn open(&mut self, request: Request, name: String) {
+        if let Some(previous) = self.shown.as_ref().map(|shown| shown.request)
+            && let Some(Loaded::Ready(pane, _)) = self.views.get_mut(&previous)
+        {
+            pane.clear_visual();
+        }
         self.shown = Some(Shown { request, name });
         self.focus = Focus::Code;
         let rows = self.rows;
@@ -719,9 +759,26 @@ fn row_address(pane: &Pane) -> Option<String> {
         .map(str::to_string)
 }
 
+/// A backend that can also take raw bytes straight to the terminal, bypassing ratatui's own buffered cells —
+/// what a `y` needs to send a bare OSC 52 sequence, which draws nothing ratatui's diffing would track. Most
+/// backends (`TestBackend` included) have nowhere real to send it, so the default is `None`.
+pub(crate) trait RawWrite: Backend {
+    fn raw_write(&mut self) -> Option<&mut dyn Write> {
+        None
+    }
+}
+
+impl<W: Write> RawWrite for ratatui::backend::CrosstermBackend<W> {
+    fn raw_write(&mut self) -> Option<&mut dyn Write> {
+        Some(self)
+    }
+}
+
+impl RawWrite for ratatui::backend::TestBackend {}
+
 /// Draws the app and applies messages until it quits or the terminal fails; no sender left is an error too. An
 /// unpack `:unpack` asked for, or a `:rea` asked for, starts on `tx`'s behalf once the screen shows it.
-pub fn run<B: Backend>(
+pub fn run<B: RawWrite>(
     terminal: &mut Terminal<B>,
     app: &mut App,
     rx: &Receiver<Msg>,
@@ -733,6 +790,12 @@ where
     while app.running() {
         app.set_rows(ui::text_rows(Rect::from(terminal.size()?)));
         terminal.draw(|frame| ui::render(frame, app))?;
+        if let Some(sequence) = app.take_clipboard()
+            && let Some(writer) = terminal.backend_mut().raw_write()
+        {
+            writer.write_all(sequence.as_bytes())?;
+            writer.flush()?;
+        }
         app.start_pending(tx);
         app.start_pending_rea(tx);
         let msg = rx.recv().map_err(|_| "the event sources stopped")?;

@@ -266,6 +266,15 @@ fn search_repeats_and_word_search() {
 }
 
 #[test]
+fn v_capital_v_and_y_toggle_visual_mode_and_yank() {
+    check(&[
+        ("v", Action::Visual { linewise: false }),
+        ("V", Action::Visual { linewise: true }),
+        ("y", Action::Yank),
+    ]);
+}
+
+#[test]
 fn q_zz_zq_and_ctrl_c_quit() {
     check(&[
         ("q", Action::Quit),
