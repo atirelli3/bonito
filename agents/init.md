@@ -51,13 +51,21 @@ Read first, then `agents/memory/`, the last 3 `agents/handoff/` files, the newes
   provider (`REA_KUNA_COMMAND`), on a thread of its own, into a new pane (`View::Rea`); refused on native Windows
   (`agents/memory/kuna.md`, "REA (#14)"; `decisions.md`, "REA engine"). `src/app.rs` was split first (`app/search.rs`)
   to stay under the 800-line ceiling. Not yet driven on a pty with the real `rea-agents` CLI.
+- Visual mode and yank done (#15: #110–#114, PR #115, branch `feat/15-visual-mode-yank`): `v`/`V` start, switch, or
+  end a char-wise or line-wise selection on the pane with the focus (code pane or function list, full vim fidelity
+  in both); `y` copies it to the system clipboard via OSC 52 (`src/clipboard.rs`), wrapped for tmux/screen
+  passthrough only (`decisions.md`, "Visual mode and yank"). `Esc`, or opening a different view, clears a selection
+  left behind. Rendered as a reversed highlight in both panes; `ui.rs`'s tests moved to `src/ui/tests.rs` to stay
+  under the 800-line ceiling. Landed as 2 commits (view+keymap+clipboard+app, then ui), not 5, for a gate reason
+  recorded in `decisions.md`. Not yet driven on a pty against a real clipboard (plain terminal, then tmux, then
+  screen).
 - Open: #1 `chore: add a LICENSE` (waits on the user's choice; blocks #18, #19); #66 (kill kuna's process tree on
   Windows: job object).
 
 ## Layout
 | Path | What |
 |---|---|
-| `src/` | the crate; `main.rs` stays thin (args, terminal, guard); `args.rs` the command line; `app.rs` state, the views cache, event loop; `app/search.rs` `/` `?` `n` `N` `*` `#`; `worker.rs` the kuna worker thread (functions, then the views asked for); `ui.rs` drawing; `keymap.rs` the pure vim keymap; `view.rs` the pure text-pane cursor (motions, scroll, search); `jumps.rs` the pure jumplist; `kuna.rs` (+ `kuna/json.rs`, `scratch.rs`, `text.rs`, `tests.rs`) the kuna driver; `kuna/reference.rs` the catalog, modes and docs; `options.rs` the options a decompile runs with (`Options`, `Shared`); `worker/reference.rs` their views and the thread that loads them; `app/options.rs` the `:set` `:mode` `:catalog` `:docs` commands; `kuna/graph.rs` the call-graph types and `Kuna::graph`; `worker/graph.rs` the call-graph tree; `cache.rs` the per-user cache (key, entry, function list, publish, `:export`) and `cache/index.rs` serving a function from the export; `files.rs` `open_regular`; `kuna/export.rs` `Kuna::export` and the `.streaming` status; `worker/export.rs` the export thread; `app/events.rs` the input and signal threads; `app/lookup.rs` finding a function by name or address; `session.rs` the sessions (terminal once, one `Kuna` / `Cache` / `App` / threads per session, `drain`); `app/unpack.rs` `:unpack` (`Reopen`, the unpack job); `worker/unpack.rs` the images view and the unpack thread; `worker/fid.rs` the FID view; `kuna/unpack.rs` and `kuna/fid.rs` `Kuna::unpack` / `images` / `fid`; `cache/unpacked.rs` where an unpacked image is kept; `kuna/rea.rs` `Kuna::rea` / `locate_rea` and the allow-list; `app/rea.rs` `:rea` (the pending request, the job); `worker/rea.rs` the rea thread and its pane lines |
+| `src/` | the crate; `main.rs` stays thin (args, terminal, guard); `args.rs` the command line; `app.rs` state, the views cache, event loop, `RawWrite` (writes a `y`'s clipboard sequence to a real backend only); `app/search.rs` `/` `?` `n` `N` `*` `#`; `worker.rs` the kuna worker thread (functions, then the views asked for); `ui.rs` drawing (+ `ui/tests.rs`); `keymap.rs` the pure vim keymap; `view.rs` the pure text-pane cursor (motions, scroll, search, visual selection, `Selection`, `yank`); `jumps.rs` the pure jumplist; `clipboard.rs` the OSC 52 sequence (tmux/screen passthrough, hand-rolled base64); `kuna.rs` (+ `kuna/json.rs`, `scratch.rs`, `text.rs`, `tests.rs`) the kuna driver; `kuna/reference.rs` the catalog, modes and docs; `options.rs` the options a decompile runs with (`Options`, `Shared`); `worker/reference.rs` their views and the thread that loads them; `app/options.rs` the `:set` `:mode` `:catalog` `:docs` commands; `kuna/graph.rs` the call-graph types and `Kuna::graph`; `worker/graph.rs` the call-graph tree; `cache.rs` the per-user cache (key, entry, function list, publish, `:export`) and `cache/index.rs` serving a function from the export; `files.rs` `open_regular`; `kuna/export.rs` `Kuna::export` and the `.streaming` status; `worker/export.rs` the export thread; `app/events.rs` the input and signal threads; `app/lookup.rs` finding a function by name or address; `session.rs` the sessions (terminal once, one `Kuna` / `Cache` / `App` / threads per session, `drain`); `app/unpack.rs` `:unpack` (`Reopen`, the unpack job); `worker/unpack.rs` the images view and the unpack thread; `worker/fid.rs` the FID view; `kuna/unpack.rs` and `kuna/fid.rs` `Kuna::unpack` / `images` / `fid`; `cache/unpacked.rs` where an unpacked image is kept; `kuna/rea.rs` `Kuna::rea` / `locate_rea` and the allow-list; `app/rea.rs` `:rea` (the pending request, the job); `worker/rea.rs` the rea thread and its pane lines |
 | `tests/` | `smoke.rs` drives the built binary through every path that ends before the terminal is taken over; `fixtures/` = `hello.elf` (+ `hello.c`), `data.elf` (+ `data.c`: a string, a crypto constant, a gzip blob) and recorded kuna JSON |
 | `kuna-version` | the tested kuna version (line 1) + a sha256 per platform |
 | `scripts/gate.sh` | push gate = CI `gate` job: fetches kuna, then fmt, clippy, tests + coverage ≥ 80% |
@@ -91,14 +99,15 @@ Modules: `main.rs` (thin), `kuna.rs`, `rea.rs`, `app.rs`, `keymap.rs`, `ui.rs`; 
 | #6 | TUI shell (done) · #7 vim keymap (done) · #8 core views (**MVP**, done) |
 | #9 | xrefs, strings, crypto, blobs, hex, p-code, summary (done) · #10 options (done) (`catalog`, `:set`, `:mode`) |
 | #11 | whole-binary cache (done) · #12 call graph (done) · #13 unpack + FID (done) |
-| #14 | REA engine (static-only allow-list) (done) · #15 visual mode + OSC 52 yank |
+| #14 | REA engine (static-only allow-list) (done) · #15 visual mode + OSC 52 yank (done) |
 | #16 | 6-target release · #17 `install.sh` / `install.ps1` · #18 AUR `bonito-bin` · #19 Nix flake |
 
 ## Open work / next steps
 1. #66 (Windows process-tree kill) only when the user wants it: a job object needs `windows-sys` or hand-declared
    kernel32 calls (new `unsafe`).
-2. #15 visual mode + yank (plan mode first). `v0.1.0` only on the user's `release`.
-   The cache could also serve disassembly (from the `.asm`) and absorb the graph cache; not done.
+2. #16–#19 (6-target release, installers, AUR, Nix flake) are the top of the roadmap now that #15 is done.
+   `v0.1.0` only on the user's `release`. The cache could also serve disassembly (from the `.asm`) and absorb the
+   graph cache; not done.
 3. #1 LICENSE: none yet. The repo is public, so it is all-rights-reserved until one is chosen (kuna is Apache-2.0).
 4. #18 AUR needs an AUR account and the `AUR_SSH_PRIVATE_KEY` repo secret from the user.
 5. User, in the board UI: Workflows → "Pull request linked to issue" → status **In Review** (the API can't set it).
@@ -109,3 +118,5 @@ Modules: `main.rs` (thin), `kuna.rs`, `rea.rs`, `app.rs`, `keymap.rs`, `ui.rs`; 
    `--raw-lzma`, FID renaming (`kuna_fid_db`).
 8. By hand on a pty with the real `rea-agents` 7.1.0 (Node, not bundled): `:rea providers`, `:rea doctor`, `:rea function
    main`, a refused command, PATH stripped, `:q` mid-run leaves no `rea`/`node` process behind.
+9. By hand on a pty: `v`/`V` select, `y`, confirm the real OS clipboard updates — plain terminal, then under tmux
+   (`set -g allow-passthrough on`), then GNU screen.
