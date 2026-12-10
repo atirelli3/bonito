@@ -35,6 +35,11 @@ jobs:
       - run: bash scripts/gate.sh
       - run: shellcheck scripts/*.sh install.sh
       - run: bash install.sh --selftest
+      - name: install.sh end to end (real latest release)
+        run: |
+          BONITO_INSTALL_DIR="$RUNNER_TEMP/bonito-install" bash install.sh
+          "$RUNNER_TEMP/bonito-install/bonito" --help
+          "$RUNNER_TEMP/bonito-install/kuna" --version
 
   test:
     name: test (${{ matrix.os }})
@@ -67,3 +72,11 @@ jobs:
         name: Self-test install.ps1
         shell: pwsh
         run: ./install.ps1 -SelfTest
+      - if: matrix.os == 'windows-latest'
+        name: install.ps1 end to end (real latest release)
+        shell: pwsh
+        run: |
+          $env:BONITO_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'bonito-install'
+          ./install.ps1
+          & (Join-Path $env:BONITO_INSTALL_DIR 'bonito.exe') --help
+          & (Join-Path $env:BONITO_INSTALL_DIR 'kuna.exe') --version

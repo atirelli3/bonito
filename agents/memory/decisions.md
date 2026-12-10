@@ -81,6 +81,13 @@ fact the code doesn't say.
   platform-detection and `kuna.sha256`-line-parsing against fixture strings with no network, wired into CI
   (`shellcheck`/`PSScriptAnalyzer`, both preinstalled on `ubuntu-latest`/`windows-latest`) as the one runnable check
   for that parsing logic, per the project's testing rule.
+- [WHY] (#127, 2026-12-10) The first real `v0.1.0` release exposed that both installers requested the wrong checksum
+  asset name (`bonito-$target.tar.gz.sha256` / `bonito-$Target.zip.sha256`): `taiki-e/upload-rust-binary-action`
+  actually publishes `bonito-$target.sha256` (no archive extension in the checksum's own name) — every real install
+  was a 404 that `--selftest`/`-SelfTest` can't catch since it never touches the network. Fixed; `ci.yml`'s gate job
+  and Windows leg now also run each installer for real against the live latest release and execute the installed
+  `bonito --help` / `kuna --version`, so this class of bug fails CI next time. README's one-liner pipes into `bash`,
+  not `sh`: the script uses bash-only syntax (`[[`, `BASH_REMATCH`) that a dash `/bin/sh` (Debian/Ubuntu) rejects.
 - [WHY] ratatui `try_init` / `try_restore`, not `init` / `restore`: the latter panic, and the project rule is no panics.
 - [WHY] No clap and no async runtime: one positional + `--kuna PATH`, std threads + `mpsc` for the kuna / REA jobs.
 - [WHY] The crate-wide `#![allow(dead_code)]` of `src/kuna.rs` went with #49 (the worker calls `decompile` and
