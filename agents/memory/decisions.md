@@ -64,6 +64,16 @@ fact the code doesn't say.
 - [USER-YES] (2026-11-24) Install channels: `install.sh` / `install.ps1`, AUR `bonito-bin`, a Nix flake.
 - [WHY] Installers are hand-written, not cargo-dist: cargo-dist would replace our CI-gated `release.yml` and can't
   co-install the pinned kuna. AUR and Nix wait on the LICENSE (#1) and, for AUR, an account + `AUR_SSH_PRIVATE_KEY`.
+- [WHY] (2026-12-10) `install.sh`/`install.ps1` are self-contained (no repo checkout, run via `curl | sh` /
+  `irm | iex`), so they duplicate — not reuse — `scripts/kuna.sh`'s platform-detection and fetch-verify-extract
+  pattern; what they pull from differs (bonito's own GitHub release vs a local `kuna-version`). They fetch
+  `https://github.com/atirelli3/bonito/releases/latest/download/ASSET-NAME` directly (GitHub's documented stable
+  URL for the latest release's named asset: no API call, no `jq`, no rate limit) rather than parsing the GitHub API,
+  since the asset names (`bonito-$target.$ext`) carry no version. kuna's own download needs its *pinned* tag
+  (`kuna.sha256`'s filenames embed the version), never `kuna`'s own `latest`. `--selftest`/`-SelfTest` runs the
+  platform-detection and `kuna.sha256`-line-parsing against fixture strings with no network, wired into CI
+  (`shellcheck`/`PSScriptAnalyzer`, both preinstalled on `ubuntu-latest`/`windows-latest`) as the one runnable check
+  for that parsing logic, per the project's testing rule.
 - [WHY] ratatui `try_init` / `try_restore`, not `init` / `restore`: the latter panic, and the project rule is no panics.
 - [WHY] No clap and no async runtime: one positional + `--kuna PATH`, std threads + `mpsc` for the kuna / REA jobs.
 - [WHY] The crate-wide `#![allow(dead_code)]` of `src/kuna.rs` went with #49 (the worker calls `decompile` and
