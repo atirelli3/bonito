@@ -4,7 +4,7 @@ on:
   push:
     tags: ["v*.*.*"]
   pull_request:
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", "pkg/aur/**"]
 
 permissions:
   contents: read
@@ -74,3 +74,64 @@ jobs:
           checksum: sha256
           dry-run: ${{ github.event_name == 'pull_request' }}
           token: ${{ github.token }}
+
+  aur:
+    needs: upload
+    # upload already runs as a dry-run build on a PR (its own if: override); keep this same
+    # override on aur so an aur-only failure elsewhere doesn't block this job's own dry-run too.
+    if: ${{ !cancelled() && (needs.upload.result == 'success' || github.event_name == 'pull_request') }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for the AUR_SSH_PRIVATE_KEY secret
+        # Never put the secret itself in a job/step env: it would also reach the build step
+        # below, which runs on every PR including same-repo ones (which do get real secrets).
+        id: aur_secret
+        run: echo "set=${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}" >> "$GITHUB_OUTPUT"
+      - name: Set pkgver/pkgrel for this tag
+        if: github.event_name == 'push'
+        run: |
+          sed -i "s/^pkgver=.*/pkgver=${GITHUB_REF_NAME#v}/; s/^pkgrel=.*/pkgrel=1/" pkg/aur/PKGBUILD
+      - name: Build and shape the package as a non-root user
+        # makepkg refuses to run as root. pacman-contrib: updpkgsums.
+        run: |
+          pacman -Sy --noconfirm --needed pacman-contrib
+          useradd -m builder
+          chown -R builder:builder pkg/aur
+          su builder -c '
+            set -euo pipefail
+            cd pkg/aur
+            updpkgsums
+            makepkg -f --nodeps
+            makepkg --printsrcinfo > .SRCINFO
+          '
+      - name: Push to AUR
+        if: github.event_name == 'push' && steps.aur_secret.outputs.set == 'true'
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          pacman -Sy --noconfirm --needed openssh git
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # AUR's published ed25519 host key (https://aur.archlinux.org/, SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4) — never ssh-keyscan'd.
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND='ssh -i ~/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=~/.ssh/known_hosts'
+          tmp=$(mktemp -d)
+          git clone ssh://aur@aur.archlinux.org/bonito-bin.git "$tmp"
+          cp pkg/aur/PKGBUILD pkg/aur/.SRCINFO "$tmp/"
+          cd "$tmp"
+          # The first-ever push clones an empty repo with an unborn HEAD named by git's local
+          # default, not necessarily "master" (AUR's required branch name): force it explicitly.
+          git checkout -B master
+          git -c user.name=bonito-release -c user.email=noreply@github.com \
+            add PKGBUILD .SRCINFO
+          git -c user.name=bonito-release -c user.email=noreply@github.com \
+            commit -m "release ${GITHUB_REF_NAME}" --allow-empty
+          git push origin master
+      - name: Skip notice (no AUR_SSH_PRIVATE_KEY secret configured)
+        if: github.event_name == 'push' && steps.aur_secret.outputs.set == 'false'
+        run: echo "::notice::AUR push skipped — AUR_SSH_PRIVATE_KEY secret is not set"
