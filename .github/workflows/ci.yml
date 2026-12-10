@@ -35,6 +35,11 @@ jobs:
       - run: bash scripts/gate.sh
       - run: shellcheck scripts/*.sh install.sh
       - run: bash install.sh --selftest
+      - name: install.sh end to end (real latest release)
+        run: |
+          BONITO_INSTALL_DIR="$RUNNER_TEMP/bonito-install" bash install.sh
+          "$RUNNER_TEMP/bonito-install/bonito" --help
+          "$RUNNER_TEMP/bonito-install/kuna" --version
 
   test:
     name: test (${{ matrix.os }})

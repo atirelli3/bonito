@@ -68,11 +68,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 asset="bonito-$target.tar.gz"
+sha_asset="bonito-$target.sha256"
 curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$tmp/$asset" \
   "https://github.com/$repo/releases/latest/download/$asset"
-curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$tmp/$asset.sha256" \
-  "https://github.com/$repo/releases/latest/download/$asset.sha256"
-expected=$(awk '{print $1}' "$tmp/$asset.sha256")
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$tmp/$sha_asset" \
+  "https://github.com/$repo/releases/latest/download/$sha_asset"
+expected=$(awk '{print $1}' "$tmp/$sha_asset")
 [[ $(sha256 "$tmp/$asset") == "$expected" ]] || { echo "install.sh: $asset does not match its sha256" >&2; exit 1; }
 tar -xzf "$tmp/$asset" -C "$tmp"
 install -m 755 "$tmp/bonito" "$install_dir/bonito"
