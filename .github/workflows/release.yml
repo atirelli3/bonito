@@ -31,6 +31,14 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Publish the pinned kuna's sha256 sums
+        # Same platform -> extension rule as scripts/kuna.sh, so install.sh/install.ps1 (#17) can
+        # fetch and verify the pinned kuna without cloning the repo.
+        run: |
+          awk 'NR == 1 { v = $1; next } NF == 2 { printf "%s  kuna-v%s-%s.%s\n", $2, v, $1, ($1 ~ /^windows/ ? "zip" : "tar.gz") }' kuna-version > kuna.sha256
+          gh release upload "$GITHUB_REF_NAME" kuna.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   upload:
     needs: create
