@@ -53,6 +53,13 @@ fact the code doesn't say.
   mise default (25.9.0) is outside that range. `mise install node@26.15.0` then `mise exec node@26.15.0 -- rea \u2026` (or
   `npm i -g rea-agents@VERSION` run the same way) is needed to install and run it at all, including just to record
   fixtures.
+- [WHY] (2026-12-10) `gh issue create` has no `--json` flag (it only prints the new issue's URL): parse the number
+  from the URL (`${url##*/}`) rather than retrying with a flag that doesn't exist.
+- [WHY] (2026-12-10) GateGuard's Fact-Forcing Gate re-triggers per file path on its *first* Edit/Write touch each
+  session, even right after stating the same four facts for a sibling file in the same turn, and even when a prior
+  Bash search already covered the claim (only Glob/Grep/LS/shell search count, not Read). Some paths (workflow
+  files under `.github/`, `CLAUDE.md`) are additionally flagged "sensitive," where prior-search credit is disabled
+  outright. Cheapest response: restate the four facts briefly and retry, rather than trying to dodge it.
 
 ## Product scope (v1)
 - [USER-YES] (2026-11-24) Goal: a Rust TUI with every user-facing kuna feature, interactive, vim motions throughout

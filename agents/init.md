@@ -59,8 +59,19 @@ Read first, then `agents/memory/`, the last 3 `agents/handoff/` files, the newes
   under the 800-line ceiling. Landed as 2 commits (view+keymap+clipboard+app, then ui), not 5, for a gate reason
   recorded in `decisions.md`. Not yet driven on a pty against a real clipboard (plain terminal, then tmux, then
   screen).
-- Open: #1 `chore: add a LICENSE` (waits on the user's choice; blocks #18, #19); #66 (kill kuna's process tree on
-  Windows: job object).
+- 6-target release done (#16: #117–#119, PR #120, branch `ci/16-6-target-release`): `release.yml` also triggers on a
+  `pull_request` scoped to its own path (dry-runs all 6 `upload` builds, `ci`/`create` skip cleanly on a PR); added
+  `aarch64-pc-windows-msvc` on `windows-11-arm` (verified building natively in CI); `create` publishes `kuna.sha256`
+  (derived from `kuna-version`) as a release asset (`agents/memory/decisions.md`, CI/CD).
+- Quick installers done (#17: #121–#123, PR #124, branch `feat/17-quick-installers`): `install.sh` / `install.ps1`
+  at the repo root, self-contained (`curl | sh` / `irm | iex`), each with a `--selftest`/`-SelfTest` mode checked in
+  CI (shellcheck, PSScriptAnalyzer). Fetch bonito via GitHub's `/releases/latest/download/` pattern, verify sha256,
+  co-install the pinned kuna from `kuna.sha256` if missing/outdated (`agents/memory/decisions.md`, "Install
+  channels"). Not yet driven end to end on a clean machine: no release tagged yet.
+- LICENSE done (#1, PR #125): Apache-2.0 (user's choice, matches kuna); `Cargo.toml` has `license = "Apache-2.0"`.
+  Unblocks #18, #19.
+- Open: #18 `chore: AUR bonito-bin` and #19 `chore: Nix flake` (both unblocked, but wait on the first real release
+  to have something to package against); #66 (kill kuna's process tree on Windows: job object).
 
 ## Layout
 | Path | What |
@@ -100,17 +111,19 @@ Modules: `main.rs` (thin), `kuna.rs`, `rea.rs`, `app.rs`, `keymap.rs`, `ui.rs`; 
 | #9 | xrefs, strings, crypto, blobs, hex, p-code, summary (done) · #10 options (done) (`catalog`, `:set`, `:mode`) |
 | #11 | whole-binary cache (done) · #12 call graph (done) · #13 unpack + FID (done) |
 | #14 | REA engine (static-only allow-list) (done) · #15 visual mode + OSC 52 yank (done) |
-| #16 | 6-target release · #17 `install.sh` / `install.ps1` · #18 AUR `bonito-bin` · #19 Nix flake |
+| #16 | 6-target release (done) · #17 `install.sh` / `install.ps1` (done) · #18 AUR `bonito-bin` · #19 Nix flake |
 
 ## Open work / next steps
 1. #66 (Windows process-tree kill) only when the user wants it: a job object needs `windows-sys` or hand-declared
    kernel32 calls (new `unsafe`).
-2. #16–#19 (6-target release, installers, AUR, Nix flake) are the top of the roadmap now that #15 is done.
-   `v0.1.0` only on the user's `release`. The cache could also serve disassembly (from the `.asm`) and absorb the
+2. #18/#19 (AUR, Nix flake) are unblocked (LICENSE merged) but wait on the first real release (`v0.1.0`, not tagged)
+   to have something to package against. The cache could also serve disassembly (from the `.asm`) and absorb the
    graph cache; not done.
-3. #1 LICENSE: none yet. The repo is public, so it is all-rights-reserved until one is chosen (kuna is Apache-2.0).
-4. #18 AUR needs an AUR account and the `AUR_SSH_PRIVATE_KEY` repo secret from the user.
-5. User, in the board UI: Workflows → "Pull request linked to issue" → status **In Review** (the API can't set it).
+3. #18 AUR needs an AUR account and the `AUR_SSH_PRIVATE_KEY` repo secret from the user.
+4. User, in the board UI: Workflows → "Pull request linked to issue" → status **In Review** (the API can't set it).
+5. The user's `release` call is the next real unlock: tags `v0.1.0`, exercises the 6-target matrix and the new
+   `kuna.sha256` upload for real, and lets `install.sh`/`install.ps1` finally be driven end to end on a clean
+   machine (#17's "done when" is explicitly deferred to that point).
 
 6. By hand on a pty (only `TestBackend` and real-kuna tests so far; `gc`, `:set`, the cache and `:export` were driven on
    2026-11-25, `:unpack` and `:fid` on 2026-11-30): `gr gh gp gs gi`, `:catalog`, `:docs`.
