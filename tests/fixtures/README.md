@@ -16,3 +16,9 @@
   `audit_mix`, `sub_401020` is `audit_fold`); the `.fid` is the database `kuna fid build` made from its object file.
   sha256: `fid_audit_x86_64` `f19f07b9bd55dfd78875cfaf1e50b4e12ead93dd1e4111b04d9e2cbabc6da702`, `fid_audit_x86_64.fid`
   `8961b786d12b5c0220e17572d34eaf4d6caf004b12e17ee1460f2f6aba58ef17`.
+- `rea/*.json`, `rea/version.txt`: `rea-agents` 7.1.0 output recorded with `REA_KUNA_COMMAND` set to the pinned kuna
+  1.1005 (kuna's own 1.1000-verified check passes, reporting 1.1005 unverified) on `hello.elf`, a disposable
+  `XDG_CACHE_HOME`. `providers.json` (`rea providers --json`), `doctor-kuna.json` (`rea doctor --provider kuna
+  --json`), `function-main.json` (`rea function hello.elf main --provider kuna --json`, exit 0), and
+  `function-missing-error.json` (the same on a name kuna has no function for, exit 1: REA's typed
+  `{code, category, message, retryable, remediation}` error on stdout). Absolute paths are replaced by neutral ones.

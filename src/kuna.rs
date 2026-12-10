@@ -16,6 +16,7 @@ mod export;
 mod fid;
 mod graph;
 mod json;
+mod rea;
 mod reference;
 mod scratch;
 mod text;

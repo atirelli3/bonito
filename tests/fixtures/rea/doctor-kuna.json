@@ -1,0 +1,441 @@
+{
+  "healthy": true,
+  "environment_healthy": false,
+  "scope": {
+    "mode": "explicit",
+    "clients": [],
+    "providers": [
+      "kuna"
+    ],
+    "skill": false,
+    "target": null
+  },
+  "scope_checks": [
+    {
+      "name": "node",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "26.15.0",
+      "details": {
+        "runtime": "node",
+        "version": "26.15.0"
+      }
+    },
+    {
+      "name": "kuna-installation",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "REA_KUNA_COMMAND target/kuna/kuna is an executable regular file.",
+      "details": {
+        "command": "target/kuna/kuna"
+      }
+    },
+    {
+      "name": "kuna-version",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "target/kuna/kuna reports Kuna 1.1005 (sha256 d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916); REA verified 1.1000, so this release's project layout is unverified. To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+      "remediation": "To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+      "details": {
+        "executable": "target/kuna/kuna",
+        "version": "1.1005",
+        "verified_version": "1.1000",
+        "sha256": "d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916"
+      }
+    },
+    {
+      "name": "kuna-cache",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "REA creates the Kuna project cache at CACHE/rea/kuna on first use.",
+      "details": {
+        "cache_root": "CACHE/rea/kuna",
+        "cache_max_bytes": 4294967296
+      }
+    }
+  ],
+  "informational_checks": [
+    {
+      "name": "host",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "arch unknown"
+    },
+    {
+      "name": "hopper",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "remediation": "Hopper Disassembler is a reverse-engineering app for macOS and Linux that turns compiled programs into readable code; REA works with its free demo mode, which has the vendor's demo limits. Setting it up installs the Hopper app. Explain this to the person and ask before installing it. Run rea setup to install Hopper, or set HOPPER_LAUNCHER_PATH."
+    },
+    {
+      "name": "ghidra",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "GHIDRA_INSTALL_DIR is not set",
+      "remediation": "Ghidra is an open-source reverse-engineering tool that turns compiled programs into readable code; setting it up installs Java and Ghidra. Explain this to the person and ask before installing it. Install a 64-bit JDK 25 or newer and extract a Ghidra 12.x (>=12.2) release, then set GHIDRA_INSTALL_DIR to that release directory."
+    },
+    {
+      "name": "ida-registration",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "IDA MCP registration is not configured.",
+      "remediation": "IDA is Hex-Rays' reverse-engineering tool that turns compiled programs into readable code; setting it up installs IDA and its MCP server. Explain this to the person and ask before installing it. Set REA_IDA_MCP_CONFIG to your upstream IDA MCP registration JSON; see docs/providers/ida-provider.md."
+    },
+    {
+      "name": "jadx",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "REA_JADX_MCP_JAR is not set.",
+      "remediation": "JADX is an open-source tool that turns Android apps back into readable Java code; setting it up downloads its jadx-headless-mcp JAR and needs a full Java JDK. Explain this to the person and ask before installing it. Download the jadx-headless-mcp 0.8.0 release JAR from https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.8.0/jadx-headless-mcp-0.8.0-all.jar, verify SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372, and set REA_JADX_MCP_JAR to its absolute path. REA does not download or install it."
+    },
+    {
+      "name": "skill:identity",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "Installed REA skill identity is missing.",
+      "remediation": "Run rea setup to update the installed REA skill."
+    },
+    {
+      "name": "registration:claude_code",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:codex",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:copilot_cli",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "details": {
+        "scope": "user"
+      },
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:opencode",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:pi",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    }
+  ],
+  "providerInspections": [
+    {
+      "id": "ghidra",
+      "configured": false,
+      "available": false,
+      "providerVersion": null,
+      "registrationEnvironment": {},
+      "checks": [
+        {
+          "name": "configuration",
+          "detail": "GHIDRA_INSTALL_DIR is not set",
+          "ok": false,
+          "code": "not_configured",
+          "remediation": "Ghidra is an open-source reverse-engineering tool that turns compiled programs into readable code; setting it up installs Java and Ghidra. Explain this to the person and ask before installing it. Install a 64-bit JDK 25 or newer and extract a Ghidra 12.x (>=12.2) release, then set GHIDRA_INSTALL_DIR to that release directory.",
+          "classification": "missing_analysis_engine"
+        }
+      ]
+    },
+    {
+      "id": "ida",
+      "configured": false,
+      "available": false,
+      "providerVersion": null,
+      "registrationEnvironment": {},
+      "checks": [
+        {
+          "name": "registration",
+          "ok": false,
+          "code": "not_configured",
+          "detail": "IDA MCP registration is not configured.",
+          "remediation": "IDA is Hex-Rays' reverse-engineering tool that turns compiled programs into readable code; setting it up installs IDA and its MCP server. Explain this to the person and ask before installing it. Set REA_IDA_MCP_CONFIG to your upstream IDA MCP registration JSON; see docs/providers/ida-provider.md.",
+          "classification": "missing_analysis_engine"
+        }
+      ]
+    },
+    {
+      "id": "jadx",
+      "configured": false,
+      "available": false,
+      "providerVersion": null,
+      "registrationEnvironment": {},
+      "checks": [
+        {
+          "name": "configuration",
+          "ok": false,
+          "code": "not_configured",
+          "detail": "REA_JADX_MCP_JAR is not set.",
+          "remediation": "JADX is an open-source tool that turns Android apps back into readable Java code; setting it up downloads its jadx-headless-mcp JAR and needs a full Java JDK. Explain this to the person and ask before installing it. Download the jadx-headless-mcp 0.8.0 release JAR from https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.8.0/jadx-headless-mcp-0.8.0-all.jar, verify SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372, and set REA_JADX_MCP_JAR to its absolute path. REA does not download or install it.",
+          "classification": "missing_analysis_engine"
+        }
+      ]
+    },
+    {
+      "id": "kuna",
+      "configured": true,
+      "available": true,
+      "providerVersion": "1.1005",
+      "registrationEnvironment": {
+        "REA_KUNA_COMMAND": "target/kuna/kuna"
+      },
+      "checks": [
+        {
+          "name": "installation",
+          "ok": true,
+          "code": null,
+          "detail": "REA_KUNA_COMMAND target/kuna/kuna is an executable regular file.",
+          "remediation": null,
+          "classification": "healthy",
+          "details": {
+            "command": "target/kuna/kuna"
+          }
+        },
+        {
+          "name": "version",
+          "ok": true,
+          "code": null,
+          "detail": "target/kuna/kuna reports Kuna 1.1005 (sha256 d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916); REA verified 1.1000, so this release's project layout is unverified. To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+          "remediation": "To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+          "classification": "healthy",
+          "details": {
+            "executable": "target/kuna/kuna",
+            "version": "1.1005",
+            "verified_version": "1.1000",
+            "sha256": "d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916"
+          }
+        },
+        {
+          "name": "cache",
+          "ok": true,
+          "code": null,
+          "detail": "REA creates the Kuna project cache at CACHE/rea/kuna on first use.",
+          "remediation": null,
+          "classification": "healthy",
+          "details": {
+            "cache_root": "CACHE/rea/kuna",
+            "cache_max_bytes": 4294967296
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "node",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "26.15.0",
+      "details": {
+        "runtime": "node",
+        "version": "26.15.0"
+      }
+    },
+    {
+      "name": "host",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "arch unknown"
+    },
+    {
+      "name": "hopper",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "remediation": "Hopper Disassembler is a reverse-engineering app for macOS and Linux that turns compiled programs into readable code; REA works with its free demo mode, which has the vendor's demo limits. Setting it up installs the Hopper app. Explain this to the person and ask before installing it. Run rea setup to install Hopper, or set HOPPER_LAUNCHER_PATH."
+    },
+    {
+      "name": "ghidra",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "GHIDRA_INSTALL_DIR is not set",
+      "remediation": "Ghidra is an open-source reverse-engineering tool that turns compiled programs into readable code; setting it up installs Java and Ghidra. Explain this to the person and ask before installing it. Install a 64-bit JDK 25 or newer and extract a Ghidra 12.x (>=12.2) release, then set GHIDRA_INSTALL_DIR to that release directory."
+    },
+    {
+      "name": "ida-registration",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "IDA MCP registration is not configured.",
+      "remediation": "IDA is Hex-Rays' reverse-engineering tool that turns compiled programs into readable code; setting it up installs IDA and its MCP server. Explain this to the person and ask before installing it. Set REA_IDA_MCP_CONFIG to your upstream IDA MCP registration JSON; see docs/providers/ida-provider.md."
+    },
+    {
+      "name": "jadx",
+      "ok": false,
+      "classification": "missing_analysis_engine",
+      "detail": "REA_JADX_MCP_JAR is not set.",
+      "remediation": "JADX is an open-source tool that turns Android apps back into readable Java code; setting it up downloads its jadx-headless-mcp JAR and needs a full Java JDK. Explain this to the person and ask before installing it. Download the jadx-headless-mcp 0.8.0 release JAR from https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.8.0/jadx-headless-mcp-0.8.0-all.jar, verify SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372, and set REA_JADX_MCP_JAR to its absolute path. REA does not download or install it."
+    },
+    {
+      "name": "kuna-installation",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "REA_KUNA_COMMAND target/kuna/kuna is an executable regular file.",
+      "details": {
+        "command": "target/kuna/kuna"
+      }
+    },
+    {
+      "name": "kuna-version",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "target/kuna/kuna reports Kuna 1.1005 (sha256 d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916); REA verified 1.1000, so this release's project layout is unverified. To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+      "remediation": "To use the verified release, select Kuna 1.1000 by setting REA_KUNA_COMMAND to its absolute executable path in the environment that starts REA, then restart REA. You may continue with the selected unverified release.",
+      "details": {
+        "executable": "target/kuna/kuna",
+        "version": "1.1005",
+        "verified_version": "1.1000",
+        "sha256": "d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916"
+      }
+    },
+    {
+      "name": "kuna-cache",
+      "ok": true,
+      "classification": "healthy",
+      "detail": "REA creates the Kuna project cache at CACHE/rea/kuna on first use.",
+      "details": {
+        "cache_root": "CACHE/rea/kuna",
+        "cache_max_bytes": 4294967296
+      }
+    },
+    {
+      "name": "skill:identity",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "Installed REA skill identity is missing.",
+      "remediation": "Run rea setup to update the installed REA skill."
+    },
+    {
+      "name": "registration:claude_code",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:codex",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:copilot_cli",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "details": {
+        "scope": "user"
+      },
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:opencode",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    },
+    {
+      "name": "registration:pi",
+      "ok": false,
+      "classification": "config_drift",
+      "detail": "~/CONFIG",
+      "remediation": "Run rea setup to refresh this registration, then restart the client."
+    }
+  ],
+  "identity": {
+    "cli_package_version": "7.1.0",
+    "expected_skill_version": "63",
+    "sdk": {
+      "server": "2.4.0",
+      "client_test": "2.4.0",
+      "core": "2.4.0"
+    },
+    "catalog": {
+      "counts": {
+        "cli_commands": 228,
+        "mcp_tools": 285,
+        "mcp_prompts": 6
+      },
+      "digests": {
+        "tools_sha256": "939809dc20135726567fcc9b327abd8fcd2df5e1bd9d9c6b8a9b4b331cbf2db4",
+        "prompts_sha256": "60078bd8ef8bd152b51440e7579fba2059beec18fec5148dd0ec10ef013213fe",
+        "combined_sha256": "a9abf2e3e81d0d423d7ac76571b0c2a65220e4c74a31de540b237c14fb29eb61"
+      }
+    },
+    "live_server": {
+      "state": "unknown",
+      "remediation": "Call binary_session in the active client to inspect the running server identity; a registration whose saved scope omits the session family cannot report it, so include session through rea setup --tool-families and restart first."
+    },
+    "installations": {
+      "paths": [
+        "~/CONFIG26.15.0/bin/rea",
+        "~/CONFIG"
+      ],
+      "state": "multiple"
+    },
+    "skill": {
+      "installed_version": null,
+      "installed_tool_count": null,
+      "state": "missing",
+      "remediation": "Run rea setup to update the installed REA skill."
+    },
+    "registrations": [
+      {
+        "client": "claude_code",
+        "config_path": "~/CONFIG",
+        "command": [],
+        "command_identity": "unknown",
+        "state": "missing",
+        "remediation": "Run rea setup to refresh this registration, then restart the client."
+      },
+      {
+        "client": "codex",
+        "config_path": "~/CONFIG",
+        "command": [],
+        "command_identity": "unknown",
+        "state": "missing",
+        "remediation": "Run rea setup to refresh this registration, then restart the client."
+      },
+      {
+        "client": "copilot_cli",
+        "config_path": "~/CONFIG",
+        "scope": "user",
+        "command": [],
+        "command_identity": "unknown",
+        "state": "missing",
+        "remediation": "Run rea setup to refresh this registration, then restart the client."
+      },
+      {
+        "client": "opencode",
+        "config_path": "~/CONFIG",
+        "command": [],
+        "command_identity": "unknown",
+        "state": "missing",
+        "remediation": "Run rea setup to refresh this registration, then restart the client."
+      },
+      {
+        "client": "pi",
+        "config_path": "~/CONFIG",
+        "command": [],
+        "command_identity": "unknown",
+        "state": "missing",
+        "remediation": "Run rea setup to refresh this registration, then restart the client."
+      }
+    ]
+  }
+}
