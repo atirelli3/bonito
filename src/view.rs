@@ -256,6 +256,27 @@ pub struct Selection {
     pub linewise: bool,
 }
 
+impl Selection {
+    /// The half-open column range of `row` (0-based, `len` characters long) this selection covers, or `None` if
+    /// `row` is outside it: the whole row when `linewise`, otherwise vim's first-line-from-`from`'s
+    /// column/middle-lines-whole/last-line-to-`to`'s column (inclusive).
+    pub fn row_range(&self, row: usize, len: usize) -> Option<(usize, usize)> {
+        if row < self.from.0 || row > self.to.0 {
+            return None;
+        }
+        if self.linewise {
+            return Some((0, len));
+        }
+        let start = if row == self.from.0 { self.from.1 } else { 0 };
+        let end = if row == self.to.0 {
+            (self.to.1 + 1).min(len)
+        } else {
+            len
+        };
+        Some((start, end))
+    }
+}
+
 impl Pane {
     /// A pane on `lines`, cursor on the first character. No lines is one empty line, so the cursor always has a
     /// line to be on.

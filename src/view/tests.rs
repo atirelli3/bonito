@@ -575,6 +575,40 @@ fn a_selection_normalizes_the_anchor_and_cursor_whichever_order_they_are_in() {
 }
 
 #[test]
+fn char_wise_row_range_runs_from_the_anchor_column_to_the_cursor_column() {
+    let mut p = pane("abcdef\nghijkl");
+    p.go(0, 2, 10);
+    p.visual(false);
+    p.go(1, 3, 10);
+    let s = p.selection().expect("a selection");
+    assert_eq!(s.row_range(0, 6), Some((2, 6)));
+    assert_eq!(s.row_range(1, 6), Some((0, 4)));
+    assert_eq!(s.row_range(2, 6), None);
+}
+
+#[test]
+fn char_wise_row_range_covers_a_middle_row_in_full() {
+    let mut p = pane("abc\ndefgh\nij");
+    p.go(0, 1, 10);
+    p.visual(false);
+    p.go(2, 0, 10);
+    let s = p.selection().expect("a selection");
+    assert_eq!(s.row_range(1, 5), Some((0, 5)));
+}
+
+#[test]
+fn line_wise_row_range_covers_the_whole_row_regardless_of_column() {
+    let mut p = pane("aaa\nbbb\nccc");
+    p.go(1, 2, 10);
+    p.visual(true);
+    p.go(2, 0, 10);
+    let s = p.selection().expect("a selection");
+    assert_eq!(s.row_range(0, 3), None);
+    assert_eq!(s.row_range(1, 3), Some((0, 3)));
+    assert_eq!(s.row_range(2, 3), Some((0, 3)));
+}
+
+#[test]
 fn yank_with_nothing_selected_is_none() {
     let mut p = pane("hello");
     assert_eq!(p.yank(), None);
