@@ -310,3 +310,16 @@ fact the code doesn't say.
   instead); the `rtk` filter hides `ls` and some `cargo test` summary lines (use `tail`); GateGuard asks its facts once per
   new file.
 
+## REA engine (#14: `:rea CMD [ARGS..]`)
+- [USER-YES] (2026-12-10) The REA command allow-list is an **exact-name list** (`src/kuna/rea.rs`'s `NATIVE` + `GLOBAL`),
+  not the `inspect-*` / `compare*` wildcards the original product-scope research proposed: REA's catalog has grown live
+  commands (`inspect-adb-device`, `inspect-web-page`, `inspect-electron-page`, …) under those same prefixes since then.
+  Full contract (allow-list, stdout-on-exit-1, version probe, worker-bypass, sanitization) in `kuna.md`, "REA (#14)".
+- [USER-YES] (2026-12-10) On native Windows, `:rea` is refused ("rea needs Linux or macOS (or WSL2)"); WSL2 is unaffected.
+- [WHY] Workflow lesson of this item: four independent reviewer passes (rust, security, silent-failure, code) each caught
+  a real bug the others missed across the three commits — a `reworded` catch-all still saying "kuna" for `Cancelled` /
+  `Scratch` / `Control` / `Read`, unsanitized REA error fields bypassing `kuna::text`, a spawn-failure leaving a pane stuck
+  in `Loading` forever (uncovered by `evict()`), and `App::open`'s generic re-ask fallback corrupting a still-loading
+  `:rea` pane on a jumplist revisit. Running all four dimensions in parallel on a new driver/command surface, not just
+  rust + code review, is worth the cost.
+

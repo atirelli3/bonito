@@ -1,0 +1,274 @@
+{
+  "evidence_id": "ev_7c5ee070b32cf01ad652acb335a5c074d06489ef644370406ffc26fd951c183e",
+  "evidence_format": 2,
+  "subject": {
+    "identity": {
+      "kind": "file",
+      "sha256": "5f29c1c801dff4686188dc15dffe9d21552c25781bb585dc95733e53deb8f93e",
+      "selection": null,
+      "format": "elf",
+      "architecture": "x86_64"
+    },
+    "name": "hello.elf",
+    "local_path": "tests/fixtures/hello.elf"
+  },
+  "provider": {
+    "id": "kuna",
+    "name": "Kuna",
+    "version": "1.1005"
+  },
+  "analysis_profile": {
+    "provider": {
+      "id": "kuna",
+      "name": "Kuna",
+      "version": "1.1005"
+    },
+    "parameters": {
+      "kuna_version": "1.1005",
+      "kuna_sha256": "d79a9bedb6b5345787fb44922156be7e7a2ff9dffd5d8706a5055211f1929916",
+      "kuna_command": "target/kuna/kuna",
+      "kuna_executable": "target/kuna/kuna",
+      "jobs": 1,
+      "export": "decompile-project",
+      "reference_graph": {
+        "command": "decompile-graph",
+        "schema_version": 4,
+        "bodies": false,
+        "edge_kind": "call",
+        "discovery": "body-classification-v1"
+      },
+      "xrefs": {
+        "command": "xrefs",
+        "direction": "to",
+        "exact_address": true,
+        "stored_pointers": true
+      },
+      "strings": {
+        "command": "strings",
+        "encoding": "all",
+        "min_length": 5,
+        "termination": "any",
+        "xrefs": false
+      },
+      "value_flow": "explicitly-unavailable-v1",
+      "cache_policy": "live"
+    },
+    "digest": "b2d306f10755ea6cfe56f8f0368dfd508aa8648dfbcdb0af499d94d688f7ff0b"
+  },
+  "predicate_type": "rea.analysis",
+  "operation": "analyze_function",
+  "parameters": {
+    "procedure": "main"
+  },
+  "raw_result": {
+    "source": {
+      "kind": "project-export",
+      "key": "088af4626cd2ba28d760ce93baeb186892198574dfdf91b8651cb922a50fce81",
+      "directory": "CACHE/rea/kuna/projects/088af4626cd2ba28d760ce93baeb186892198574dfdf91b8651cb922a50fce81/project",
+      "files": [
+        {
+          "facet": "pseudocode",
+          "file": "hello.elf.c",
+          "file_sha256": "b698c0ba2446fc275d0127b4383324bf22848229276e95880c9efb2b0822f824",
+          "byte_offset": 171,
+          "byte_length": 129
+        },
+        {
+          "facet": "assembly",
+          "file": "hello.elf.asm",
+          "file_sha256": "9114d020b00057b6577778f53fd863972148cc316b54a9d91705e8d704b7e8bd",
+          "byte_offset": 658,
+          "byte_length": 577
+        }
+      ]
+    },
+    "project_export": {
+      "state": "ready",
+      "key": "088af4626cd2ba28d760ce93baeb186892198574dfdf91b8651cb922a50fce81"
+    },
+    "references": {
+      "kind": "kuna-call-graph",
+      "schema_version": 4,
+      "sha256": "d1a3c5864a96006d35c6730557823ff2aa20c49e13210f738d2bd23dd966db48",
+      "bytes": 1963,
+      "functions": 4,
+      "edges": 4,
+      "has_indirect_calls": false,
+      "function": {
+        "address": "0x201140",
+        "kind": "normal",
+        "has_indirect_calls": false,
+        "forwards_to": null,
+        "forwarding_target_in_graph": null
+      }
+    }
+  },
+  "normalized_result": {
+    "procedure": {
+      "address": "0x201140",
+      "name": "main",
+      "classification": null,
+      "body": {
+        "available": false,
+        "reason": "Kuna reports an inventory extent that is an upper bound, not observed body ranges."
+      },
+      "signature": null,
+      "locals": []
+    },
+    "pseudocode": "int main(void)\n{\n  unsigned int v1; // eax\n  \n  v1 = square(3);\n  return add(v1,4); // tail-call\n}",
+    "assembly": [
+      "main:  ; 0x201140",
+      "; stack: local_10 @ [stack-0x10] (undefined8)",
+      "; stack: local_8 @ [stack-0x8] (undefined8)",
+      "  00201140: 50                        PUSH       RAX",
+      "  00201141: bf 03 00 00 00            MOV        EDI,0x3",
+      "  00201146: e8 d5 ff ff ff            CALL       0x201120",
+      "  0020114b: 89 c7                     MOV        EDI,EAX",
+      "  0020114d: be 04 00 00 00            MOV        ESI,0x4",
+      "  00201152: 58                        POP        RAX",
+      "  00201153: e9 d8 ff ff ff            JMP        0x201130",
+      "  00201158: 0f 1f 84 00 00 00 00 00   NOP        dword ptr [RAX + RAX*0x1]"
+    ],
+    "comments": [],
+    "callers": [],
+    "callees": [
+      {
+        "address": "0x201120",
+        "name": "square",
+        "classification": null,
+        "body": {
+          "available": false,
+          "reason": "Kuna's graph reports no observed body ranges."
+        }
+      }
+    ],
+    "incoming_references": [],
+    "outgoing_references": [],
+    "referenced_strings": [],
+    "referenced_names": [],
+    "basic_blocks": [],
+    "native_api": null,
+    "native_value_flow": {
+      "available": false,
+      "reason": "REA's Kuna provider does not report native def-use observations.",
+      "limitations": []
+    },
+    "facet_availability": {
+      "pseudocode": {
+        "available": true
+      },
+      "assembly": {
+        "available": true
+      },
+      "comments": {
+        "available": false,
+        "reason": "Kuna exports no analyst comments."
+      },
+      "callers": {
+        "available": true
+      },
+      "callees": {
+        "available": true
+      },
+      "references": {
+        "available": false,
+        "reason": "This provider does not report typed references."
+      },
+      "strings_names": {
+        "available": false,
+        "reason": "This provider does not report function-referenced strings and names."
+      },
+      "cfg": {
+        "available": false,
+        "reason": "Kuna exports no basic blocks."
+      }
+    },
+    "limitations": [
+      "Kuna static analysis: addresses and bytes are its observations, procedure entries and extents its derivations, and pseudocode its reconstruction, never original source.",
+      "Pseudocode and assembly are exact Kuna text, not comparable as equal or different with another provider's text.",
+      "Each buffered source facet admits at most 16777216 bytes before allocation; larger project-export spans remain in the local project export.",
+      "Kuna 1.1005 is not REA's verified 1.1000 release; its project layout is unverified. Version matching does not authenticate the executable.",
+      "Kuna reports call-kind edges between its discovered function nodes. Jump/data edges are excluded; unresolved indirect calls and targets outside that inventory remain unknown."
+    ]
+  },
+  "confidence": "observed",
+  "authority": "shipped-artifact",
+  "environment": null,
+  "limitations": [
+    "Kuna static analysis: addresses and bytes are its observations, procedure entries and extents its derivations, and pseudocode its reconstruction, never original source.",
+    "Pseudocode and assembly are exact Kuna text, not comparable as equal or different with another provider's text.",
+    "Each buffered source facet admits at most 16777216 bytes before allocation; larger project-export spans remain in the local project export.",
+    "Kuna 1.1005 is not REA's verified 1.1000 release; its project layout is unverified. Version matching does not authenticate the executable.",
+    "Kuna reports call-kind edges between its discovered function nodes. Jump/data edges are excluded; unresolved indirect calls and targets outside that inventory remain unknown."
+  ],
+  "relationship_coverage": {
+    "status": "complete"
+  },
+  "locations": [
+    {
+      "kind": "artifact-path",
+      "path": "tests/fixtures/hello.elf"
+    },
+    {
+      "kind": "address",
+      "address": "0x201140"
+    }
+  ],
+  "evidence_links": [],
+  "provider_selection": {
+    "selection_source": "request",
+    "candidates": [
+      {
+        "provider": {
+          "id": "ghidra",
+          "name": "Ghidra",
+          "version": null
+        },
+        "selected": false,
+        "availability": "unavailable",
+        "target_support": "supported",
+        "rejection_codes": [
+          "not_configured"
+        ]
+      },
+      {
+        "provider": {
+          "id": "hopper",
+          "name": "Hopper Disassembler",
+          "version": null
+        },
+        "selected": false,
+        "availability": "unavailable",
+        "target_support": "supported",
+        "rejection_codes": [
+          "executable_missing"
+        ]
+      },
+      {
+        "provider": {
+          "id": "ida",
+          "name": "IDA MCP adapter",
+          "version": "1"
+        },
+        "selected": false,
+        "availability": "unavailable",
+        "target_support": "supported",
+        "rejection_codes": [
+          "not_configured"
+        ]
+      },
+      {
+        "provider": {
+          "id": "kuna",
+          "name": "Kuna",
+          "version": "1.1005"
+        },
+        "selected": true,
+        "availability": "available",
+        "target_support": "supported",
+        "rejection_codes": []
+      }
+    ]
+  },
+  "caller_input_path": "tests/fixtures/hello.elf"
+}

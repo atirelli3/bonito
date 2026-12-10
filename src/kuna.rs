@@ -16,6 +16,7 @@ mod export;
 mod fid;
 mod graph;
 mod json;
+mod rea;
 mod reference;
 mod scratch;
 mod text;
@@ -98,8 +99,16 @@ pub enum Error {
     Scratch { dir: PathBuf, source: io::Error },
     /// The kuna to run is the file to analyse, which bonito never runs.
     BinaryIsKuna(PathBuf),
-    /// kuna ran and exited with an error; `stderr` is what it said, made safe to print.
-    Failed { code: Option<i32>, stderr: String },
+    /// kuna ran and exited with an error; `stderr` is what it said, made safe to print; `stdout` is what it printed
+    /// before failing, not truncated (a caller that reads it as another command's structured error needs it whole),
+    /// lossily decoded so invalid UTF-8 shows as U+FFFD rather than hiding the exit code and stderr behind it.
+    Failed {
+        code: Option<i32>,
+        stderr: String,
+        // ponytail: unread until #105 (`Kuna::rea`) parses a failed call's stdout.
+        #[allow(dead_code)]
+        stdout: String,
+    },
     /// kuna's output was not valid UTF-8.
     BadOutput(FromUtf8Error),
     /// `--version` did not print what kuna prints.
@@ -148,8 +157,11 @@ impl fmt::Display for Error {
             Self::Failed {
                 code: Some(code),
                 stderr,
+                ..
             } => write!(f, "kuna exited with {code}: {stderr}"),
-            Self::Failed { code: None, stderr } => {
+            Self::Failed {
+                code: None, stderr, ..
+            } => {
                 write!(f, "kuna was stopped by a signal: {stderr}")
             }
             Self::BadOutput(source) => {
@@ -432,14 +444,18 @@ fn resolve(
     if let Some(path) = from_env {
         return require_file(Path::new(path), KUNA_ENV);
     }
-    let on_path = search_path
+    let found = on_path(OsStr::new(KUNA_EXE), search_path).ok_or(Error::NotOnPath)?;
+    absolute(&found, "PATH")
+}
+
+/// The first executable named `exe` in `search_path`, an absolute dir at a time.
+fn on_path(exe: &OsStr, search_path: Option<&OsStr>) -> Option<PathBuf> {
+    search_path
         .into_iter()
         .flat_map(env::split_paths)
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(KUNA_EXE))
+        .map(|dir| dir.join(exe))
         .find(|candidate| is_executable(candidate))
-        .ok_or(Error::NotOnPath)?;
-    absolute(&on_path, "PATH")
 }
 
 /// `path` as an absolute path, so `Command` never searches `PATH` for it.
@@ -557,6 +573,8 @@ struct Limits<'a> {
     stop: &'a AtomicBool,
     /// The working directory, also kuna's `TMPDIR`.
     dir: &'a Path,
+    /// Variables set after the allowlist, so a caller can give the child one kuna's own rules would drop or override.
+    env: &'a [(&'a str, &'a OsStr)],
 }
 
 impl<'a> Limits<'a> {
@@ -566,6 +584,7 @@ impl<'a> Limits<'a> {
             stdout: STDOUT_LIMIT,
             stop,
             dir,
+            env: &[],
         }
     }
 }
@@ -584,6 +603,7 @@ where
         .args(args)
         .env_clear()
         .envs(kuna_env(env::vars_os()))
+        .envs(limits.env.iter().copied())
         .env("TMPDIR", limits.dir)
         .env("TMP", limits.dir)
         .env("TEMP", limits.dir)
@@ -638,6 +658,7 @@ where
         return Err(Error::Failed {
             code: status.code(),
             stderr: printable(&stderr),
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
         });
     }
     let notes = clean_stderr(&stderr);

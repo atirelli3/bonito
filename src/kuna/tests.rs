@@ -130,6 +130,27 @@ fn a_relative_name_becomes_an_absolute_path() {
 }
 
 #[test]
+fn on_path_finds_an_executable_of_the_given_name() {
+    let empty = TempDir::new("on-path-empty");
+    let dir = TempDir::new("on-path-found");
+    let exe = dir.touch_exe("widget");
+    let found = on_path(
+        OsStr::new("widget"),
+        Some(&search_path(&[&empty.0, &dir.0])),
+    );
+    assert_eq!(found, Some(exe));
+}
+
+#[test]
+fn on_path_is_none_when_nothing_matches() {
+    let empty = TempDir::new("on-path-none");
+    assert_eq!(
+        on_path(OsStr::new("widget"), Some(&search_path(&[&empty.0]))),
+        None
+    );
+}
+
+#[test]
 fn parses_the_version_from_kuna_output() {
     assert_eq!(parse_version("kuna 1.1005\n").expect("parses"), "1.1005");
 }
@@ -238,7 +259,17 @@ fn run_reports_a_failing_exit_with_its_stderr() {
     let error =
         run_plain(Path::new("/bin/sh"), ["-c", "echo boom >&2; exit 3"]).expect_err("fails");
     assert!(
-        matches!(&error, Error::Failed { code: Some(3), stderr } if stderr == "boom"),
+        matches!(&error, Error::Failed { code: Some(3), stderr, .. } if stderr == "boom"),
+        "{error:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failing_exit_keeps_its_stdout_too() {
+    let error = run_plain(Path::new("/bin/sh"), ["-c", "printf x; exit 1"]).expect_err("fails");
+    assert!(
+        matches!(&error, Error::Failed { stdout, .. } if stdout == "x"),
         "{error:?}"
     );
 }
@@ -899,6 +930,40 @@ fn kuna_does_not_inherit_the_environment_of_bonito() {
     )
     .expect("runs");
     assert_eq!(output.stdout, "unset");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_extra_env_var_reaches_the_child_though_not_on_the_allowlist() {
+    let stop = AtomicBool::new(false);
+    let limits = Limits {
+        env: &[("REA_KUNA_COMMAND", OsStr::new("/abs/kuna"))],
+        ..limits(&stop)
+    };
+    let output = run(
+        Path::new("/bin/sh"),
+        ["-c", "printf '%s' \"${REA_KUNA_COMMAND-unset}\""],
+        &limits,
+    )
+    .expect("runs");
+    assert_eq!(output.stdout, "/abs/kuna");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_extra_env_var_overrides_one_the_allowlist_would_have_kept() {
+    let stop = AtomicBool::new(false);
+    let limits = Limits {
+        env: &[("PATH", OsStr::new("/nowhere"))],
+        ..limits(&stop)
+    };
+    let output = run(
+        Path::new("/bin/sh"),
+        ["-c", "printf '%s' \"$PATH\""],
+        &limits,
+    )
+    .expect("runs");
+    assert_eq!(output.stdout, "/nowhere");
 }
 
 #[cfg(unix)]

@@ -19,6 +19,7 @@ struct Stop {
     reference: Option<JoinHandle<()>>,
     export: Option<JoinHandle<()>>,
     unpack: Option<JoinHandle<()>>,
+    rea: Option<JoinHandle<()>>,
 }
 
 impl Drop for Stop {
@@ -29,6 +30,7 @@ impl Drop for Stop {
             self.reference.take(),
             self.export.take(),
             self.unpack.take(),
+            self.rea.take(),
         ]
         .into_iter()
         .flatten()
@@ -111,6 +113,7 @@ fn session(
         reference: None,
         export: None,
         unpack: None,
+        rea: None,
     };
     // ponytail: started once `Stop` exists, so a failed spawn still cancels kuna and joins the worker.
     stop.reference = Some(worker::spawn_reference(Arc::clone(&kuna), tx.clone())?);
@@ -126,6 +129,7 @@ fn session(
     }
     let outcome = interact(&mut app, tx, rx, terminal);
     stop.unpack = app.take_unpack_job();
+    stop.rea = app.take_rea_job();
     outcome?;
     Ok(app.take_reopen())
 }

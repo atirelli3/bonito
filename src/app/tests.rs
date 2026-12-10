@@ -2224,3 +2224,136 @@ fn colon_fid_with_the_same_database_asks_kuna_again() {
     );
     assert_eq!(app.shared().generation(), 1, "the options did not change");
 }
+
+fn rea_answer(number: u64, answer: Result<&[&str], &str>) -> Msg {
+    Msg::Rea {
+        number,
+        answer: match answer {
+            Ok(lines) => Ok(Reply {
+                data: lines.iter().map(|line| line.to_string()).collect(),
+                notes: None,
+            }),
+            Err(why) => Err(kuna::Error::Refused(why.to_string())),
+        },
+    }
+}
+
+/// Starts the `:rea` queued (there is no kuna in `three()`, so it never really runs) and clears the pending
+/// marker, as the loop does before the next message arrives.
+fn clear_pending_rea(app: &mut App) {
+    let (tx, _rx) = mpsc::channel();
+    app.start_pending_rea(&tx);
+}
+
+#[test]
+fn colon_rea_without_a_command_says_the_usage() {
+    let (mut app, queue) = three();
+    colon(&mut app, "rea");
+    let said = app.message.clone().expect("a message");
+    assert!(said.starts_with("usage: :rea CMD"), "{said}");
+    assert_eq!(queue.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert!(app.rea_note().is_none());
+}
+
+#[test]
+fn colon_rea_opens_a_loading_pane_titled_with_the_command_and_its_arguments() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "rea function main");
+    assert_eq!(app.rea_note(), Some("running rea…"));
+    let shown = app.shown.as_ref().map(|shown| shown.name.clone());
+    assert_eq!(shown, Some("rea function main".to_string()));
+    assert!(matches!(app.current(), Some((_, Loaded::Loading))));
+    assert_eq!(view_name(View::Rea), "rea");
+}
+
+#[test]
+fn a_second_colon_rea_while_one_is_running_is_refused() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "rea providers");
+    colon(&mut app, "rea doctor");
+    assert_eq!(app.message.as_deref(), Some("rea is running already"));
+}
+
+#[test]
+fn a_successful_rea_answer_fills_the_pane_and_joins_the_job() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "rea providers");
+    clear_pending_rea(&mut app);
+    app.update(rea_answer(1, Ok(&["{", "  \"a\": 1", "}"])))
+        .expect("updates");
+    assert!(app.rea_note().is_none(), "the pending marker is gone");
+    assert_eq!(code_pane(&app).lines(), ["{", "  \"a\": 1", "}"]);
+}
+
+#[test]
+fn a_refused_rea_answer_shows_why() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "rea nope");
+    clear_pending_rea(&mut app);
+    app.update(rea_answer(
+        1,
+        Err("rea: \"nope\" is not an allowed command"),
+    ))
+    .expect("updates");
+    assert!(app.rea_note().is_none(), "the pending marker is gone");
+    let why = app.view_note().expect("a reason");
+    assert!(why.contains("not an allowed command"), "{why}");
+}
+
+#[test]
+fn rea_without_a_kuna_resolves_the_pane_instead_of_leaving_it_stuck() {
+    let (mut app, _queue) = three();
+    colon(&mut app, "rea providers");
+    clear_pending_rea(&mut app);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("there is no kuna to run rea with")
+    );
+    assert!(app.rea_note().is_none(), "nothing is left running");
+    let why = app
+        .view_note()
+        .expect("the pane resolved, not stuck loading");
+    assert_eq!(why, "there is no kuna to run rea with");
+}
+
+#[test]
+fn going_back_to_a_still_loading_rea_pane_does_not_ask_the_generic_worker() {
+    let (mut app, queue) = three();
+    colon(&mut app, "rea providers");
+    colon(&mut app, "e beta");
+    assert_eq!(
+        queue.try_recv(),
+        Ok(asked(View::Decompile, BETA)),
+        "the jump itself asks"
+    );
+    ctrl(&mut app, 'o');
+    assert!(
+        matches!(app.current(), Some((_, Loaded::Loading))),
+        "still loading, not corrupted by a spurious refusal"
+    );
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "the generic worker has no cmd or args to run :rea with"
+    );
+}
+
+#[test]
+fn an_evicted_rea_pane_cannot_be_asked_for_again() {
+    let (mut app, queue) = three();
+    colon(&mut app, "rea providers");
+    assert_eq!(
+        queue.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "rea never asks the generic worker"
+    );
+    app.ask(Request {
+        view: View::Rea,
+        address: 1,
+    });
+    assert_eq!(
+        queue.try_recv(),
+        Ok(asked(View::Rea, 1)),
+        "a jump back to an evicted pane does"
+    );
+}

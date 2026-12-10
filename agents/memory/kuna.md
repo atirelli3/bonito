@@ -100,15 +100,46 @@ Facts about the two engines bonito drives, researched 2026-11-24 against kuna v1
   (`%SYSTEMROOT%\System32\tar.exe`). The Windows path is only exercised by CI's `test (windows-latest)`.
 - [WHY] AUR already ships `kuna-bin` (provides `kuna`); nixpkgs has no kuna.
 
-## REA
+## REA (#14: `:rea CMD [ARGS..]`)
+Built 2026-12-10 against `rea-agents` 7.1.0 (npm; `rea --help`'s catalog, `src/cliCommandNames.ts` upstream) on kuna
+1.1005. `src/kuna/rea.rs` is the driver, `src/app/rea.rs` + `src/worker/rea.rs` the command and pane.
 - [USER-YES] (2026-11-24) REA (`rea-agents`, Node >= 22, ~186 MB) is an optional second engine: found on PATH, never
   bundled, never fetched with `npx` at runtime.
-- [WHY] REA runs kuna through `REA_KUNA_COMMAND=/abs/kuna` (ELF and thin Mach-O only, not Windows); its verified kuna
-  is 1.1000. Every command takes `--json`; errors are `{code,category,message,retryable,remediation}`; exit 0 can be
-  partial.
-- [WHY] bonito never executes the analysed binary. Only REA's static commands are exposed: `analyze`, `decompile`,
-  `function`, `instructions`, `search`, `xrefs`, `trace`, `inspect-*`, `compare*`, `analyze-javascript-application`,
-  `providers`, `capabilities`, `doctor`. Never `capture-*`, `debug-with-*`, frida / lldb / adb / browser capture.
+- [WHY] REA runs kuna through `REA_KUNA_COMMAND` set to `Kuna.path` (never a user value): `Kuna::rea` adds it to the
+  child's env on top of the existing allowlist, ELF and thin Mach-O only, not Windows. REA's verified kuna is 1.1000;
+  bonito's pinned 1.1005 runs as an accepted-but-unverified release (`rea doctor --provider kuna` says so, exit 0).
+- [USER-YES] (2026-12-10) An **exact-name allow-list**, not the `inspect-*` / `compare*` wildcards once proposed
+  here: REA's command catalog has grown commands that drive live devices, browsers or tools under those same
+  prefixes (`inspect-adb-device`, `inspect-web-page`, `inspect-electron-page`, `inspect-jeb-client`,
+  `compare-wasm-interfaces`, …), so a wildcard would have let all of them through. The list (`src/kuna/rea.rs`,
+  `NATIVE` + `GLOBAL`): on the open binary, through `--provider kuna`: `analyze function decompile instructions
+  search xrefs trace`; with no target: `providers capabilities`, and `doctor` (also `--provider kuna`). Anything
+  else, an empty command, or a user argument starting with `-`, is `Error::Refused` before anything spawns — the
+  check lives in `rea_args` itself, not in a caller.
+- [WHY] exit 1 writes REA's typed `{code, category, message, retryable, remediation: {action}}` error to **stdout**,
+  not stderr (REA PR #121); `kuna::Error::Failed` carries that `stdout` (lossily decoded, not truncated) so
+  `failed_as_rea` can parse it into one line: `rea: CODE: message (action)`. Every other `kuna::Error` variant
+  `run` can return from a rea call is reworded ("kuna" → "rea") by `reworded`; the catch-all is only for variants
+  genuinely unreachable from this path (`NotOnPath`, `BadPath`, `BinaryIsKuna`, `NotKuna`, `Parse`, `Reported`,
+  `Refused`, `Spawn` — `Spawn`'s own message already names the real path, not "kuna").
+- [USER-YES] (2026-12-10) **Windows: `:rea` is refused** ("rea needs Linux or macOS (or WSL2)"), `#[cfg(windows)]`
+  on both `Kuna::rea` and `locate_rea`. WSL2 is unaffected: a Linux-target build run there is `cfg(not(windows))`.
+- [WHY] `rea --version` prints a bare `X.Y.Z` with no program name to check against, so `locate_rea`'s
+  `looks_like_a_version` only rejects output that is not even version-shaped — a weak guard, not an identity check.
+- [WHY] `:rea` never goes through the generic kuna worker when freshly asked: `rea_command` inserts `Loaded::Loading`
+  and sets `shown`/`focus` itself (skipping `ask()`, which has no cmd/args to run `:rea` with) and leaves the request
+  for `start_pending_rea` to spawn on its own thread. The one case the generic worker *does* see a `View::Rea`
+  request is a jumplist/mark revisit of an **evicted** pane — `worker.rs`'s `lines_of` refuses it ("run :rea again"),
+  since the cmd/args are gone by then. `App::open`'s re-ask fallback is skipped for a `View::Rea` request still
+  `Loading` (not evicted, not failed), or a background `:rea` revisited mid-run would get that same bogus refusal
+  while the real job is still answering.
+- [WHY] REA's JSON document (success path) is pretty-printed, then the **whole blob** is run through `kuna::multiline`
+  before becoming pane lines: `serde_json::to_string_pretty` emits non-ASCII and most control characters (bidi
+  overrides, zero-width characters, …) as raw UTF-8, not `\uXXXX`-escaped, so the sweep sees and cleans the real
+  characters, keys included — not redundant with JSON's own escaping, which only covers `"`, `\` and ASCII C0.
+- [WHY] A failed thread spawn or a missing kuna in `start_pending_rea` still resolves the pane `rea_command` already
+  opened (`fail_rea`, `Loaded::Failed`), not just a status message: nothing else will ever answer that request
+  number, and `evict()` never drops a `Loading` entry, so leaving it unresolved would be a permanent dead pane.
 
 ## Data and navigation views (#9)
 Verified 2026-11-25 against kuna 1.1005 on `tests/fixtures/{hello,data}.elf` (recorded JSON next to them).

@@ -26,15 +26,6 @@ const CODE_ONLY: &str = "marks are for the code pane";
 /// How many characters of the binary's file name a view title keeps.
 const NAME_LIMIT: usize = 100;
 
-/// The last search, which `n` and `N` repeat.
-#[derive(Clone)]
-struct Query {
-    text: String,
-    /// Only the whole word matches, and the case counts (`*` and `#`).
-    whole: bool,
-    forward: bool,
-}
-
 /// Everything the loop reacts to.
 pub enum Msg {
     /// A terminal event, or the failure to read one.
@@ -47,6 +38,11 @@ pub enum Msg {
     Export(Export),
     /// The answer to `:unpack`: the image to open, or why there is none.
     Unpacked(Result<Reopen, kuna::Error>),
+    /// The answer to `:rea`: its document as pane lines, or why it failed.
+    Rea {
+        number: u64,
+        answer: Result<Reply<Vec<String>>, kuna::Error>,
+    },
     /// The answer to a `Request`: the lines of that view of the function at `address`.
     Code {
         view: View,
@@ -122,6 +118,7 @@ pub fn view_name(view: View) -> &'static str {
         View::Summary => "summary",
         View::Images => "images",
         View::Fid => "fid",
+        View::Rea => "rea",
     }
 }
 
@@ -142,7 +139,8 @@ fn per_function(view: View) -> bool {
         | View::Images
         | View::Catalog
         | View::Modes
-        | View::Docs => false,
+        | View::Docs
+        | View::Rea => false,
     }
 }
 
@@ -186,7 +184,7 @@ pub struct App {
     jumps: Jumps,
     /// Lower case marks belong to the view they were set in (`Some`), upper case ones to the session (`None`).
     marks: HashMap<(Option<Request>, char), Spot>,
-    search: Option<Query>,
+    search: Option<search::Query>,
     requests: Sender<Request>,
     /// The options a decompile runs with, shared with the worker.
     shared: Arc<Shared>,
@@ -200,6 +198,12 @@ pub struct App {
     job: Option<JoinHandle<()>>,
     /// The unpacked image the next session opens.
     reopen: Option<unpack::Reopen>,
+    /// A `:rea` asked for (the pane's request number, the command and its arguments), not started yet.
+    rea: Option<(u64, String, Vec<String>)>,
+    /// The thread running `:rea`.
+    rea_job: Option<JoinHandle<()>>,
+    /// The request number of the next `:rea`, like `:docs`'s topic number.
+    rea_number: u64,
     /// The height of the panes' text, as drawn last.
     rows: usize,
     running: bool,
@@ -224,6 +228,9 @@ impl App {
             unpack: None,
             job: None,
             reopen: None,
+            rea: None,
+            rea_job: None,
+            rea_number: 0,
             shared: Arc::default(),
             status: None,
             message: None,
@@ -272,6 +279,7 @@ impl App {
             View::Disassembly => "disassembling",
             View::CallGraph => "loading the call graph of",
             View::Fid => "identifying",
+            View::Rea => "running",
             View::Xrefs
             | View::Strings
             | View::Crypto
@@ -323,6 +331,7 @@ impl App {
             Msg::Reference(answer) => self.on_reference(answer),
             Msg::Export(status) => self.export = status,
             Msg::Unpacked(answer) => self.on_unpacked(answer),
+            Msg::Rea { number, answer } => self.on_rea(number, answer),
             Msg::Code {
                 view,
                 address,
@@ -396,80 +405,6 @@ impl App {
             Action::Search { text, forward } => self.search(text, false, forward),
             Action::SearchNext { reverse } => self.repeat_search(reverse),
             Action::SearchWord { forward } => self.search_word(forward),
-        }
-    }
-
-    /// `/` and `?`: remembers the search, then looks for it.
-    fn search(&mut self, text: String, whole: bool, forward: bool) {
-        self.search = Some(Query {
-            text,
-            whole,
-            forward,
-        });
-        self.find(false);
-    }
-
-    /// `n`, or `N` if `reverse`: the last search again.
-    fn repeat_search(&mut self, reverse: bool) {
-        if self.search.is_some() {
-            self.find(reverse);
-        } else {
-            self.message = Some("no previous search".to_string());
-        }
-    }
-
-    /// `*` and `#`: the whole word under the cursor.
-    fn search_word(&mut self, forward: bool) {
-        let rows = self.rows;
-        let Some(pane) = self.focused_mut() else {
-            return self.nothing_to_search();
-        };
-        match pane.go_to_word(rows) {
-            Some(word) => self.search(word, true, forward),
-            None => self.message = Some("no word under the cursor".to_string()),
-        }
-    }
-
-    fn nothing_to_search(&mut self) {
-        self.message = Some("nothing to search yet".to_string());
-    }
-
-    /// Moves the focused pane to the next match of the last search (the other way if `reverse`); a jump in the code
-    /// leaves the line it started from in the jumplist.
-    fn find(&mut self, reverse: bool) {
-        let Some(query) = self.search.clone() else {
-            return;
-        };
-        let forward = query.forward != reverse;
-        let rows = self.rows;
-        let before = (self.focus == Focus::Code).then(|| self.here()).flatten();
-        let Some(pane) = self.focused_mut() else {
-            return self.nothing_to_search();
-        };
-        let from = (pane.line(), pane.col());
-        if !pane.find(&query.text, query.whole, forward, rows) {
-            self.message = Some(format!("not found: {}", query.text));
-            return;
-        }
-        let to = (pane.line(), pane.col());
-        let wrapped = if forward { to <= from } else { to >= from };
-        self.message = wrapped.then(|| {
-            let (hit, then) = if forward {
-                ("BOTTOM", "TOP")
-            } else {
-                ("TOP", "BOTTOM")
-            };
-            format!("search hit {hit}, continuing at {then}")
-        });
-        self.record_jump(before);
-    }
-
-    /// Leaves `before` in the jumplist if the cursor has since changed line.
-    fn record_jump(&mut self, before: Option<Spot>) {
-        if let Some(before) = before
-            && self.here().is_some_and(|now| now.line != before.line)
-        {
-            self.jumps.record(before);
         }
     }
 
@@ -710,8 +645,11 @@ impl App {
         self.shown = Some(Shown { request, name });
         self.focus = Focus::Code;
         let rows = self.rows;
-        if let Some(Loaded::Ready(pane, _)) = self.views.get_mut(&request) {
-            return pane.keep_visible(rows);
+        match self.views.get_mut(&request) {
+            Some(Loaded::Ready(pane, _)) => return pane.keep_visible(rows),
+            // A `:rea` still loading has no generic worker to ask again: its own thread will still answer it.
+            Some(Loaded::Loading) if request.view == View::Rea => return,
+            _ => {}
         }
         self.ask(request);
     }
@@ -732,7 +670,8 @@ impl App {
     }
 
     /// Runs a `:` command: `q` `q!` `quit`, `e NAME|0xADDR` (`edit`), `crypto` `blobs` `catalog` `modes`,
-    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `fid [DB]`, `set` `set!` `mode` and `mode!`.
+    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `fid [DB]`, `rea CMD [ARGS..]`, `set` `set!` `mode`
+    /// and `mode!`.
     fn command(&mut self, line: &str) {
         let line = line.trim();
         let (name, argument) = line
@@ -762,6 +701,7 @@ impl App {
             ("export", dir) => self.export_command(dir),
             ("unpack", argument) => self.unpack_command(argument),
             ("fid", database) => self.fid_command(database),
+            ("rea", argument) => self.rea_command(argument),
             ("crypto", "") => self.open_view(View::Crypto),
             ("blobs", "") => self.open_view(View::Blobs),
             ("", _) => {}
@@ -780,7 +720,7 @@ fn row_address(pane: &Pane) -> Option<String> {
 }
 
 /// Draws the app and applies messages until it quits or the terminal fails; no sender left is an error too. An
-/// unpack `:unpack` asked for starts on `tx`'s behalf once the screen shows it.
+/// unpack `:unpack` asked for, or a `:rea` asked for, starts on `tx`'s behalf once the screen shows it.
 pub fn run<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
@@ -794,6 +734,7 @@ where
         app.set_rows(ui::text_rows(Rect::from(terminal.size()?)));
         terminal.draw(|frame| ui::render(frame, app))?;
         app.start_pending(tx);
+        app.start_pending_rea(tx);
         let msg = rx.recv().map_err(|_| "the event sources stopped")?;
         app.update(msg)?;
     }
@@ -803,6 +744,8 @@ where
 mod events;
 mod lookup;
 mod options;
+mod rea;
+mod search;
 mod unpack;
 
 pub use events::spawn_input;

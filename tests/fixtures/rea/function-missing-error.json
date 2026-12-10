@@ -1,0 +1,26 @@
+{
+  "error": "Analysis failed",
+  "code": "invalid_request",
+  "category": "invalid_input",
+  "message": "Kuna found no procedure named no_such_function_xyz; search_procedures finds similar names.",
+  "retryable": false,
+  "retry_class": "change_first",
+  "remediation": {
+    "action": "Use search_procedures or list_procedures to inspect Kuna's current inventory. An absent name does not establish that the function is absent from the target."
+  },
+  "details": {
+    "operation": "analyze_function",
+    "issues": [
+      {
+        "path": [
+          "procedure"
+        ],
+        "reason": "invalid_value",
+        "message": "The selector did not identify one procedure entry.",
+        "observed": {
+          "procedure": "no_such_function_xyz"
+        }
+      }
+    ]
+  }
+}
