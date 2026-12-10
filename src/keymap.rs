@@ -63,6 +63,7 @@ pub enum View {
     Summary,
     Images,
     Fid,
+    Rea,
 }
 
 /// What a key sequence asks the app to do.

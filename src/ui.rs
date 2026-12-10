@@ -1,6 +1,7 @@
 //! Drawing: a function of the app state, nothing else.
 
 use crate::app::{App, Focus, Functions, Loaded, view_name};
+use crate::keymap::View;
 use crate::kuna::single_line;
 use crate::view::Pane;
 use ratatui::Frame;
@@ -188,6 +189,15 @@ fn status_line(app: &App) -> String {
     let mut parts = vec![state];
     parts.extend(app.loading());
     parts.extend(app.unpack_note().map(str::to_string));
+    // `loading()` already says "running …" while the rea pane itself is shown; this note is only for a `:rea`
+    // still running in the background, after the user moved away from its pane.
+    let rea_pane_shown = matches!(
+        app.current(),
+        Some((shown, Loaded::Loading)) if shown.request.view == View::Rea
+    );
+    if !rea_pane_shown {
+        parts.extend(app.rea_note().map(str::to_string));
+    }
     parts.extend([&app.message, &app.status].into_iter().flatten().cloned());
     parts.extend(app.view_note().map(str::to_string));
     parts.extend(app.options_note());

@@ -191,6 +191,7 @@ fn lines_of(
         View::Modes => Ok(modes_reply(kuna.modes()?)),
         View::Docs => docs_reply(kuna, address),
         View::CallGraph => graph_lines(&mut kept.graph, || kuna.graph(binary, address), address),
+        View::Rea => Err(kuna::Error::Refused("run :rea again".to_string())),
     }
 }
 
@@ -667,12 +668,14 @@ fn short_pointers(data: &Xrefs) -> Option<String> {
 mod export;
 mod fid;
 mod graph;
+mod rea;
 mod reference;
 mod unpack;
 
 pub use export::spawn as spawn_export;
 use fid::fid_lines;
 use graph::graph_lines;
+pub use rea::spawn as spawn_rea;
 pub use reference::spawn as spawn_reference;
 use reference::{catalog_reply, docs_reply, modes_reply};
 use unpack::images_reply;

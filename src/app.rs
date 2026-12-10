@@ -38,6 +38,11 @@ pub enum Msg {
     Export(Export),
     /// The answer to `:unpack`: the image to open, or why there is none.
     Unpacked(Result<Reopen, kuna::Error>),
+    /// The answer to `:rea`: its document as pane lines, or why it failed.
+    Rea {
+        number: u64,
+        answer: Result<Reply<Vec<String>>, kuna::Error>,
+    },
     /// The answer to a `Request`: the lines of that view of the function at `address`.
     Code {
         view: View,
@@ -113,6 +118,7 @@ pub fn view_name(view: View) -> &'static str {
         View::Summary => "summary",
         View::Images => "images",
         View::Fid => "fid",
+        View::Rea => "rea",
     }
 }
 
@@ -133,7 +139,8 @@ fn per_function(view: View) -> bool {
         | View::Images
         | View::Catalog
         | View::Modes
-        | View::Docs => false,
+        | View::Docs
+        | View::Rea => false,
     }
 }
 
@@ -191,6 +198,12 @@ pub struct App {
     job: Option<JoinHandle<()>>,
     /// The unpacked image the next session opens.
     reopen: Option<unpack::Reopen>,
+    /// A `:rea` asked for (the pane's request number, the command and its arguments), not started yet.
+    rea: Option<(u64, String, Vec<String>)>,
+    /// The thread running `:rea`.
+    rea_job: Option<JoinHandle<()>>,
+    /// The request number of the next `:rea`, like `:docs`'s topic number.
+    rea_number: u64,
     /// The height of the panes' text, as drawn last.
     rows: usize,
     running: bool,
@@ -215,6 +228,9 @@ impl App {
             unpack: None,
             job: None,
             reopen: None,
+            rea: None,
+            rea_job: None,
+            rea_number: 0,
             shared: Arc::default(),
             status: None,
             message: None,
@@ -263,6 +279,7 @@ impl App {
             View::Disassembly => "disassembling",
             View::CallGraph => "loading the call graph of",
             View::Fid => "identifying",
+            View::Rea => "running",
             View::Xrefs
             | View::Strings
             | View::Crypto
@@ -314,6 +331,7 @@ impl App {
             Msg::Reference(answer) => self.on_reference(answer),
             Msg::Export(status) => self.export = status,
             Msg::Unpacked(answer) => self.on_unpacked(answer),
+            Msg::Rea { number, answer } => self.on_rea(number, answer),
             Msg::Code {
                 view,
                 address,
@@ -627,8 +645,11 @@ impl App {
         self.shown = Some(Shown { request, name });
         self.focus = Focus::Code;
         let rows = self.rows;
-        if let Some(Loaded::Ready(pane, _)) = self.views.get_mut(&request) {
-            return pane.keep_visible(rows);
+        match self.views.get_mut(&request) {
+            Some(Loaded::Ready(pane, _)) => return pane.keep_visible(rows),
+            // A `:rea` still loading has no generic worker to ask again: its own thread will still answer it.
+            Some(Loaded::Loading) if request.view == View::Rea => return,
+            _ => {}
         }
         self.ask(request);
     }
@@ -649,7 +670,8 @@ impl App {
     }
 
     /// Runs a `:` command: `q` `q!` `quit`, `e NAME|0xADDR` (`edit`), `crypto` `blobs` `catalog` `modes`,
-    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `fid [DB]`, `set` `set!` `mode` and `mode!`.
+    /// `docs [TOPIC]`, `export DIR`, `unpack [IMAGE|--list]`, `fid [DB]`, `rea CMD [ARGS..]`, `set` `set!` `mode`
+    /// and `mode!`.
     fn command(&mut self, line: &str) {
         let line = line.trim();
         let (name, argument) = line
@@ -679,6 +701,7 @@ impl App {
             ("export", dir) => self.export_command(dir),
             ("unpack", argument) => self.unpack_command(argument),
             ("fid", database) => self.fid_command(database),
+            ("rea", argument) => self.rea_command(argument),
             ("crypto", "") => self.open_view(View::Crypto),
             ("blobs", "") => self.open_view(View::Blobs),
             ("", _) => {}
@@ -697,7 +720,7 @@ fn row_address(pane: &Pane) -> Option<String> {
 }
 
 /// Draws the app and applies messages until it quits or the terminal fails; no sender left is an error too. An
-/// unpack `:unpack` asked for starts on `tx`'s behalf once the screen shows it.
+/// unpack `:unpack` asked for, or a `:rea` asked for, starts on `tx`'s behalf once the screen shows it.
 pub fn run<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
@@ -711,6 +734,7 @@ where
         app.set_rows(ui::text_rows(Rect::from(terminal.size()?)));
         terminal.draw(|frame| ui::render(frame, app))?;
         app.start_pending(tx);
+        app.start_pending_rea(tx);
         let msg = rx.recv().map_err(|_| "the event sources stopped")?;
         app.update(msg)?;
     }
@@ -720,6 +744,7 @@ where
 mod events;
 mod lookup;
 mod options;
+mod rea;
 mod search;
 mod unpack;
 

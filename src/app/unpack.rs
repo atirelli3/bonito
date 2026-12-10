@@ -97,9 +97,9 @@ impl App {
 }
 
 impl Drop for App {
-    /// An unpack thread nobody took (a panic in the loop) is waited for: `Stop` has stopped kuna by then.
+    /// An unpack or `:rea` thread nobody took (a panic in the loop) is waited for: `Stop` has stopped kuna by then.
     fn drop(&mut self) {
-        if let Some(job) = self.job.take() {
+        for job in [self.job.take(), self.rea_job.take()].into_iter().flatten() {
             // ponytail: a thread that panicked already sent its error to the loop, which is gone: nothing to add.
             let _ = job.join();
         }
