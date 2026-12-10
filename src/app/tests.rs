@@ -2357,3 +2357,55 @@ fn an_evicted_rea_pane_cannot_be_asked_for_again() {
         "a jump back to an evicted pane does"
     );
 }
+
+#[test]
+fn y_in_the_code_pane_copies_the_char_wise_selection() {
+    let (mut app, _queue) = alpha_open(&["hello", "world"]);
+    type_text(&mut app, "vlly");
+    assert_eq!(
+        app.take_clipboard(),
+        Some(crate::clipboard::osc52_sequence("hel"))
+    );
+    assert_eq!(app.message.as_deref(), Some("yanked 3 characters"));
+}
+
+#[test]
+fn y_in_the_list_copies_the_line_wise_selection() {
+    let mut app = app();
+    app.update(answer(&["alpha", "beta", "gamma"], None))
+        .expect("updates");
+    type_text(&mut app, "Vjy");
+    assert_eq!(
+        app.take_clipboard(),
+        Some(crate::clipboard::osc52_sequence("alpha\nbeta"))
+    );
+}
+
+#[test]
+fn y_with_nothing_selected_says_so_and_sets_no_clipboard() {
+    let (mut app, _queue) = alpha_open(&["hello"]);
+    type_text(&mut app, "y");
+    assert_eq!(app.message.as_deref(), Some("nothing selected"));
+    assert_eq!(app.take_clipboard(), None);
+}
+
+#[test]
+fn escape_clears_the_visual_selection() {
+    let (mut app, _queue) = alpha_open(&["hello"]);
+    type_text(&mut app, "vll");
+    app.update(press(KeyCode::Esc)).expect("updates");
+    type_text(&mut app, "y");
+    assert_eq!(app.message.as_deref(), Some("nothing selected"));
+}
+
+#[test]
+fn opening_a_different_view_clears_a_lingering_visual_selection() {
+    let (mut app, _queue) = alpha_open(&["hello"]);
+    type_text(&mut app, "vll");
+    colon(&mut app, "e beta");
+    app.update(code(View::Decompile, BETA, &["x"], None))
+        .expect("updates");
+    ctrl(&mut app, 'o');
+    type_text(&mut app, "y");
+    assert_eq!(app.message.as_deref(), Some("nothing selected"));
+}

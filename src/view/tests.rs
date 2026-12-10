@@ -543,3 +543,78 @@ fn no_motion_from_any_place_leaves_the_text_or_the_window() {
         }
     }
 }
+
+#[test]
+fn visual_toggles_on_switches_mode_in_place_and_toggles_off() {
+    let mut p = pane("hello");
+    assert!(p.selection().is_none());
+    p.visual(false);
+    assert_eq!(p.selection().map(|s| s.linewise), Some(false));
+    p.visual(true);
+    assert_eq!(p.selection().map(|s| s.linewise), Some(true));
+    p.visual(true);
+    assert!(p.selection().is_none());
+}
+
+#[test]
+fn clear_visual_drops_the_selection() {
+    let mut p = pane("hello");
+    p.visual(false);
+    p.clear_visual();
+    assert!(p.selection().is_none());
+}
+
+#[test]
+fn a_selection_normalizes_the_anchor_and_cursor_whichever_order_they_are_in() {
+    let mut p = pane("hello world");
+    p.go(0, 6, 10);
+    p.visual(false);
+    p.go(0, 4, 10);
+    let s = p.selection().expect("a selection");
+    assert_eq!((s.from, s.to, s.linewise), ((0, 4), (0, 6), false));
+}
+
+#[test]
+fn yank_with_nothing_selected_is_none() {
+    let mut p = pane("hello");
+    assert_eq!(p.yank(), None);
+}
+
+#[test]
+fn char_wise_yank_takes_the_text_clears_the_selection_and_moves_to_its_start() {
+    let mut p = pane("abcdef\nghijkl");
+    p.go(0, 2, 10);
+    p.visual(false);
+    p.go(1, 3, 10);
+    assert_eq!(p.yank(), Some("cdef\nghij".to_string()));
+    assert!(p.selection().is_none());
+    assert_eq!(at(&p), (0, 2));
+}
+
+#[test]
+fn a_single_line_char_wise_yank_takes_the_selected_columns_only() {
+    let mut p = pane("hello world");
+    p.go(0, 0, 10);
+    p.visual(false);
+    p.go(0, 4, 10);
+    assert_eq!(p.yank(), Some("hello".to_string()));
+}
+
+#[test]
+fn a_char_wise_selection_crossing_an_empty_line_treats_it_as_empty_text() {
+    let mut p = pane("ab\n\ncd");
+    p.go(0, 0, 10);
+    p.visual(false);
+    p.go(2, 1, 10);
+    assert_eq!(p.yank(), Some("ab\n\ncd".to_string()));
+}
+
+#[test]
+fn line_wise_yank_takes_whole_lines_joined_by_newlines() {
+    let mut p = pane("aaa\nbbb\nccc");
+    p.go(1, 1, 10);
+    p.visual(true);
+    p.go(2, 0, 10);
+    assert_eq!(p.yank(), Some("bbb\nccc".to_string()));
+    assert_eq!(at(&p), (1, 1));
+}
