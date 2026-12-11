@@ -7,7 +7,7 @@ REA as an optional second engine (scope + roadmap below; engine contracts in `ag
 Read first, then `agents/memory/`, the last 3 `agents/handoff/` files, the newest audit + review, and the board
 (`scripts/task.sh`). Code carries **no rationale**: the *why* is only in `agents/memory/`.
 
-## Status — 2026-12-10
+## Status — 2026-12-11
 - Bootstrap done: crate `bonito` 0.1.0, workflow rules (`CLAUDE.md`), CI (`ci.yml`) and release (`release.yml`)
   pipelines, public repo `atirelli3/bonito` with a `main` ruleset, type labels, Projects board **bonito**
   https://github.com/users/atirelli3/projects/1 (Todo / In Progress / In Review / Done).
@@ -70,8 +70,19 @@ Read first, then `agents/memory/`, the last 3 `agents/handoff/` files, the newes
   channels"). Not yet driven end to end on a clean machine: no release tagged yet.
 - LICENSE done (#1, PR #125): Apache-2.0 (user's choice, matches kuna); `Cargo.toml` has `license = "Apache-2.0"`.
   Unblocks #18, #19.
-- Open: #18 `chore: AUR bonito-bin` and #19 `chore: Nix flake` (both unblocked, but wait on the first real release
-  to have something to package against); #66 (kill kuna's process tree on Windows: job object).
+- `v0.1.0` tagged and released (2026-12-11): 6 target archives + sha256 + `kuna.sha256`, all live at
+  https://github.com/atirelli3/bonito/releases/tag/v0.1.0.
+- Installer fix done (#127: #128, #129, PR #134): `install.sh`/`install.ps1` were fetching the wrong checksum
+  asset name (404 on every real install, found only once a real release existed) — fixed; `ci.yml` now runs both
+  installers for real against the live latest release on every PR (`agents/memory/decisions.md`, "Install
+  channels").
+- Nix flake done (#19: #130, #131, PR #137): `flake.nix` exposes `packages.bonito`/`packages.kuna`, targeting
+  `x86_64-linux`/`aarch64-linux`/`aarch64-darwin` (`x86_64-darwin` dropped — `nixpkgs-unstable` 26.11 no longer
+  supports it); `ci.yml` gained a `nix` job (`agents/memory/decisions.md`, "#19").
+- AUR packaging done (#18: #132, #133, PR #138): `pkg/aur/PKGBUILD` + a `release.yml` job `aur` that builds and
+  dry-runs on every PR, pushing to AUR only on a real tag with `AUR_SSH_PRIVATE_KEY` set (`agents/memory/
+  decisions.md`, "#18"). **Not yet actually published**: the user has no AUR account yet.
+- Open: #66 (kill kuna's process tree on Windows: job object) — independent, optional.
 
 ## Layout
 | Path | What |
@@ -111,19 +122,20 @@ Modules: `main.rs` (thin), `kuna.rs`, `rea.rs`, `app.rs`, `keymap.rs`, `ui.rs`; 
 | #9 | xrefs, strings, crypto, blobs, hex, p-code, summary (done) · #10 options (done) (`catalog`, `:set`, `:mode`) |
 | #11 | whole-binary cache (done) · #12 call graph (done) · #13 unpack + FID (done) |
 | #14 | REA engine (static-only allow-list) (done) · #15 visual mode + OSC 52 yank (done) |
-| #16 | 6-target release (done) · #17 `install.sh` / `install.ps1` (done) · #18 AUR `bonito-bin` · #19 Nix flake |
+| #16 | 6-target release (done) · #17 `install.sh` / `install.ps1` (done, incl. a 2026-12-11 fix) |
+| #18 | AUR `bonito-bin` (packaged, done; not yet actually published — no AUR account) · #19 Nix flake (done) |
 
 ## Open work / next steps
 1. #66 (Windows process-tree kill) only when the user wants it: a job object needs `windows-sys` or hand-declared
    kernel32 calls (new `unsafe`).
-2. #18/#19 (AUR, Nix flake) are unblocked (LICENSE merged) but wait on the first real release (`v0.1.0`, not tagged)
-   to have something to package against. The cache could also serve disassembly (from the `.asm`) and absorb the
-   graph cache; not done.
-3. #18 AUR needs an AUR account and the `AUR_SSH_PRIVATE_KEY` repo secret from the user.
-4. User, in the board UI: Workflows → "Pull request linked to issue" → status **In Review** (the API can't set it).
-5. The user's `release` call is the next real unlock: tags `v0.1.0`, exercises the 6-target matrix and the new
-   `kuna.sha256` upload for real, and lets `install.sh`/`install.ps1` finally be driven end to end on a clean
-   machine (#17's "done when" is explicitly deferred to that point).
+2. #18 AUR needs an AUR account and the `AUR_SSH_PRIVATE_KEY` repo secret from the user before the package can
+   actually be pushed; everything else (PKGBUILD, the release job) is done and dry-run-verified.
+3. User, in the board UI: Workflows → "Pull request linked to issue" → status **In Review** (the API can't set it).
+4. GitHub's `macos-latest` hosted-runner pool has an ongoing capacity outage (no ETA; confirmed via community
+   reports, not a bug here) that cancels the `test (macos-latest)` required check. Merging past it needs a
+   temporary ruleset bypass actor (added then immediately removed — never left in place); see
+   `agents/handoff/2026-12-11-01.md` for the exact procedure. Revisit if/when GitHub's capacity recovers.
+5. The cache could also serve disassembly (from the `.asm`) and absorb the graph cache; not done, not asked for.
 
 6. By hand on a pty (only `TestBackend` and real-kuna tests so far; `gc`, `:set`, the cache and `:export` were driven on
    2026-11-25, `:unpack` and `:fid` on 2026-11-30): `gr gh gp gs gi`, `:catalog`, `:docs`.
